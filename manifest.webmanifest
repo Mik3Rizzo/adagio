@@ -1,0 +1,10 @@
+{
+  "name": "Learnote",
+  "short_name": "Learnote",
+  "description": "Slow down, loop and transcribe songs to learn them by ear.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f5f7",
+  "theme_color": "#1f4fe0",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
