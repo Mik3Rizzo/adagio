@@ -363,6 +363,8 @@ function fitLoop() {
 
 function keepInView(t, jump = false) {
   const w = wave.clientWidth;
+  // Looping a passage that is all in view: the view stays still.
+  if (looping() && xAt(st.loop.a) >= 0 && xAt(st.loop.b) <= w) return;
   const x = xAt(t);
   if (x < 0 || x > w) setView(jump ? t - (w / st.view.pps) * 0.1 : t, st.view.pps);
   else if (!jump && x > w * 0.9) setView(t - (w / st.view.pps) * 0.1, st.view.pps);
