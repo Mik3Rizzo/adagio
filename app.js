@@ -103,7 +103,21 @@ async function loadIntoStretch() {
   const { stretch, buffer } = st;
   if (!stretch || !buffer) return;
   await stretch.dropBuffers();
-  const chans = [buffer.getChannelData(0), buffer.getChannelData(buffer.numberOfChannels > 1 ? 1 : 0)];
+  // The node takes samples at the audio output's rate: a song decoded at
+  // another rate (44.1 kHz on a 48 kHz output) would play fast and sharp,
+  // ahead of the play head, so it is resampled first.
+  const rate = st.ctx.sampleRate;
+  let audio = buffer;
+  if (buffer.sampleRate !== rate) {
+    const off = new OfflineAudioContext(buffer.numberOfChannels, Math.ceil(buffer.duration * rate), rate);
+    const src = off.createBufferSource();
+    src.buffer = buffer;
+    src.connect(off.destination);
+    src.start();
+    audio = await off.startRendering();
+  }
+  if (st.buffer !== buffer) return; // another song was opened meanwhile
+  const chans = [audio.getChannelData(0), audio.getChannelData(audio.numberOfChannels > 1 ? 1 : 0)];
   await stretch.addBuffers(chans.map((c) => c.slice()));
 }
 
