@@ -1,6 +1,6 @@
 # Learnote
 
-Learn songs by ear: slow them down without changing the pitch, change the
+Learn a song by slowing it down: play it slower without changing the pitch, change the
 key, loop the hard part between A and B, and see the notes on a piano roll,
 found automatically and split into right and left hand.
 

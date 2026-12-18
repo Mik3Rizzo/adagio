@@ -1,4 +1,4 @@
-// Learnote: a practice player for learning songs by ear.
+// Learnote: a practice player for learning a song by slowing it down.
 // Audio: Signalsmith Stretch (MIT) in an AudioWorklet does speed, pitch and
 // the A–B loop on the decoded song. Notes: notes-worker.js (Basic Pitch).
 import SignalsmithStretch from "./vendor/signalsmith-stretch.mjs";
@@ -33,11 +33,102 @@ const store = {
   },
 };
 
-const PRESETS = [0.5, 0.7, 0.8, 0.9, 1];
+/* ---------- Keys ---------- */
+
+// Every shortcut: its default key and what it does. A key is named as
+// keyName() names it ("a", "Space", "Shift+ArrowUp"); the user's own keys
+// are kept in "keys" and edited in the menu.
+const ACTIONS = {
+  play: ["Space", () => togglePlay()],
+  start: ["Home", () => seek(looping() ? st.loop.a : 0)],
+  back: ["ArrowLeft", () => seek(position() - 1)],
+  fwd: ["ArrowRight", () => seek(position() + 1)],
+  back5: ["Shift+ArrowLeft", () => seek(position() - 5)],
+  fwd5: ["Shift+ArrowRight", () => seek(position() + 5)],
+  speedDown: ["ArrowDown", () => setRate(st.rate - 0.01)],
+  speedUp: ["ArrowUp", () => setRate(st.rate + 0.01)],
+  semiDown: ["Shift+ArrowDown", () => setSemis(st.semis - 1)],
+  semiUp: ["Shift+ArrowUp", () => setSemis(st.semis + 1)],
+  centDown: [",", () => setCents(st.cents - 1)],
+  centUp: [".", () => setCents(st.cents + 1)],
+  bpmDown: ["[", () => setBpm(st.metro.bpm - 1)],
+  bpmUp: ["]", () => setBpm(st.metro.bpm + 1)],
+  volDown: ["9", () => setVolume(st.volume - 5)],
+  volUp: ["0", () => setVolume(st.volume + 5)],
+  zoomOut: ["-", () => zoom(1 / 1.6)],
+  zoomIn: ["+", () => zoom(1.6)],
+  fitSong: ["f", () => fitSong()],
+  fitLoop: ["g", () => fitLoop()],
+  setA: ["a", () => setA()],
+  setB: ["b", () => setB()],
+  loop: ["l", () => toggleLoop()],
+  mark: ["m", () => toggleMark()],
+  roll: ["n", () => notesAction()],
+  metro: ["k", () => metroToggle()],
+  tap: ["t", () => tap()],
+  open: ["o", () => $("file").click()],
+};
+// The menu's list of them: a label, then its one or two shortcuts (down, up).
+const KEY_ROWS = [
+  ["Play / pause", "play"],
+  ["Back to the start", "start"],
+  ["Skip 1 s", "back", "fwd"],
+  ["Skip 5 s", "back5", "fwd5"],
+  ["Speed", "speedDown", "speedUp"],
+  ["Pitch, semitone", "semiDown", "semiUp"],
+  ["Pitch, cent", "centDown", "centUp"],
+  ["Tempo", "bpmDown", "bpmUp"],
+  ["Volume", "volDown", "volUp"],
+  ["Zoom", "zoomOut", "zoomIn"],
+  ["Fit the view to the song / loop", "fitSong", "fitLoop"],
+  ["Loop start / end", "setA", "setB"],
+  ["Loop on / off", "loop"],
+  ["Add / remove a marker", "mark"],
+  ["Piano roll on / off", "roll"],
+  ["Metronome on / off", "metro"],
+  ["Tap the tempo", "tap"],
+  ["Open a song", "open"],
+];
+const defaultKeys = () => Object.fromEntries(Object.entries(ACTIONS).map(([id, [key]]) => [id, key]));
+let keymap = defaultKeys();
+for (const [id, key] of Object.entries(store.get("keys", {}))) if (id in keymap && typeof key === "string") keymap[id] = key;
+let capturing = null; // the shortcut waiting for its new key, in the menu
+const keyName = (e) => {
+  const named = e.key === " " || e.key.length > 1;
+  const key = e.key === " " ? "Space" : named ? e.key : e.key.toLowerCase();
+  return e.shiftKey && named ? "Shift+" + key : key;
+};
+const KEY_LABELS = { ArrowLeft: "\u2190", ArrowRight: "\u2192", ArrowUp: "\u2191", ArrowDown: "\u2193", "-": "\u2212" };
+const keyLabel = (key) => {
+  if (!key) return "none";
+  const shift = key.startsWith("Shift+");
+  const k = shift ? key.slice(6) : key;
+  return (shift ? "Shift " : "") + (KEY_LABELS[k] ?? (k.length === 1 ? k.toUpperCase() : k));
+};
+// A shortcut's key for a tooltip: " (M)", or nothing when it has none.
+const hint = (id) => (keymap[id] ? ` (${keyLabel(keymap[id])})` : "");
+function setKeys(next) {
+  keymap = next;
+  store.set("keys", keymap);
+  // Buttons marked data-key name their shortcut in their tooltip.
+  for (const el of document.querySelectorAll("[data-key]")) {
+    el.dataset.title ??= el.title;
+    el.title = el.dataset.title + hint(el.dataset.key);
+  }
+}
+// One key, one shortcut: the key is taken from whichever had it.
+function bindKey(id, key) {
+  const next = { ...keymap };
+  for (const other in next) if (next[other] === key) next[other] = "";
+  next[id] = key;
+  setKeys(next);
+}
+
+const PRESETS = [0.2, 0.35, 0.5, 0.7, 1];
 const LEVELS = [
-  { id: "fewer", label: "Fewer notes", onset: 0.65, frame: 0.4, min: 0.12 },
+  { id: "fewer", label: "Fewer", onset: 0.65, frame: 0.4, min: 0.12 },
   { id: "normal", label: "Normal", onset: 0.5, frame: 0.3, min: 0.1277 },
-  { id: "more", label: "More notes", onset: 0.35, frame: 0.22, min: 0.07 },
+  { id: "more", label: "More", onset: 0.35, frame: 0.22, min: 0.07 },
 ];
 
 const st = {
@@ -69,10 +160,10 @@ const st = {
   notesState: "idle", // idle | loading | finding | found
   notesDone: 0,
   roll: store.get("roll", true),
-  hands: store.get("hands", { L: true, R: true }), // which hands show on the roll
+  rollDir: store.get("rollDir", "v"), // v: keys on the left, time across; h: keys along the bottom, notes fall
   followPitch: store.get("followPitch", true),
   level: store.get("level", "normal"),
-  metro: { on: false, bpm: store.get("bpm", 120), beats: store.get("beats", 4), accent: store.get("accent", true), shown: store.get("metroShown", true), next: 0, beat: 0, taps: [] },
+  metro: { on: false, bpm: store.get("bpm", 120), beats: store.get("beats", 4), accent: store.get("accent", true), follow: store.get("metroFollow", false), next: 0, beat: 0, taps: [] },
 };
 const BLOCK = 256;
 
@@ -197,9 +288,12 @@ async function openFile(file) {
   setStatus(file.name, "Decoding…");
   try {
     const data = await file.arrayBuffer();
+    // The file's SHA-256, to tell songs apart for sure (taken before decoding empties the data).
+    const digest = crypto.subtle ? await crypto.subtle.digest("SHA-256", data) : null;
+    const hash = digest && Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
     const decoder = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100);
     const buffer = await decoder.decodeAudioData(data);
-    await setSong(buffer, file.name, `${file.name}|${file.size}`);
+    await setSong(buffer, file.name, `${file.name}|${file.size}`, hash);
   } catch (error) {
     setStatus(file.name, "Couldn't read this file");
     console.warn(error);
@@ -211,7 +305,7 @@ function setStatus(name, meta) {
   $("fname").title = meta ? `${name} · ${meta}` : name;
 }
 
-async function setSong(buffer, name, key) {
+async function setSong(buffer, name, key, hash = null) {
   pause();
   stopNotes();
   st.buffer = buffer;
@@ -219,6 +313,7 @@ async function setSong(buffer, name, key) {
   st.duration = buffer.duration;
   st.name = name;
   st.key = key;
+  st.hash = hash;
   st.pos = 0;
   // The mono mix, and its peaks per block for the waveform.
   const n = buffer.length;
@@ -260,7 +355,7 @@ async function setSong(buffer, name, key) {
 
 function saveSong() {
   if (!st.key) return;
-  store.set("song:" + st.key, { marks: st.marks, loop: st.loop, rate: st.rate, semis: st.semis, cents: st.cents });
+  store.set("song:" + st.key, { name: st.name, hash: st.hash, marks: st.marks, loop: st.loop, rate: st.rate, semis: st.semis, cents: st.cents });
 }
 
 // A short tune made here, so the player opens ready to try: a melody over
@@ -317,9 +412,14 @@ const probe = document.createElement("i");
 probe.hidden = true;
 document.body.append(probe);
 function readColors() {
-  for (const k of ["panel", "panel2", "line", "ink", "muted", "accent", "loop", "loop-edge", "wave", "mark", "roll", "roll-black", "left", "right", "hover-key"]) {
+  for (const k of ["bg", "panel", "panel2", "line", "ink", "muted", "accent", "loop", "loop-edge", "wave", "played", "roll", "rail", "left", "right", "hover-key"]) {
     probe.style.color = `var(--${k})`;
     colors[k] = getComputedStyle(probe).color;
+  }
+  // Text on a hand's colour: dark on a light colour, white on a dark one.
+  for (const k of ["left", "right"]) {
+    const [r, g, b] = colors[k].match(/\d+/g).map(Number);
+    colors[k + "-ink"] = 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#16181d" : "#ffffff";
   }
 }
 
@@ -344,7 +444,6 @@ function setView(start, pps) {
   const width = wave.clientWidth;
   st.view.pps = clamp(pps, minPps(), 4000);
   st.view.start = clamp(start, 0, Math.max(0, st.duration - width / st.view.pps));
-  renderZoom();
   draw();
 }
 
@@ -401,15 +500,9 @@ function drawWave(now) {
     c.globalAlpha = st.loop.on ? 1 : 0.45;
     c.fillStyle = colors.loop;
     c.fillRect(x1, RULER, x2 - x1, h - RULER);
-    c.fillStyle = colors["loop-edge"];
-    c.fillRect(Math.round(x1) - 1, 0, 2, h);
-    c.fillRect(Math.round(x2) - 1, 0, 2, h);
-    c.font = "bold 11px system-ui, sans-serif";
-    c.fillText("A", x1 + 4, RULER / 2);
-    c.fillText("B", x2 - 12, RULER / 2);
     c.globalAlpha = 1;
   }
-  // Waveform: min / max per pixel column, the played part in the accent.
+  // Waveform: min / max per pixel column, the played part in a soft accent.
   const mid = RULER + (h - RULER) / 2;
   const amp = (h - RULER) / 2 - 6;
   const head = xAt(now);
@@ -437,22 +530,36 @@ function drawWave(now) {
       }
     }
     if (t0 > st.duration) break;
-    c.fillStyle = x < head ? colors.accent : colors.wave;
+    c.fillStyle = x < head ? colors.played : colors.wave;
     c.fillRect(x, mid - hi * amp, 1, Math.max(1, (hi - lo) * amp));
+  }
+  // The loop's edges, over the waveform.
+  if (loopReady()) {
+    const x1 = xAt(st.loop.a);
+    const x2 = xAt(st.loop.b);
+    c.globalAlpha = st.loop.on ? 1 : 0.45;
+    c.fillStyle = colors["loop-edge"];
+    c.fillRect(Math.round(x1) - 1, 0, 2, h);
+    c.fillRect(Math.round(x2) - 1, 0, 2, h);
+    c.font = "bold 11px system-ui, sans-serif";
+    c.fillText("A", x1 + 4, RULER / 2);
+    c.fillText("B", x2 - 12, RULER / 2);
+    c.globalAlpha = 1;
   }
   // Markers.
   c.font = "bold 11px system-ui, sans-serif";
   st.marks.forEach((m, i) => {
     const x = Math.round(xAt(m.t));
     if (x < -40 || x > w + 2) return;
-    c.fillStyle = colors.mark;
+    // Markers are reference points: neutral, apart from the colours of the player and the hands.
+    c.fillStyle = colors.muted;
     c.fillRect(x, RULER, 1.5, h - RULER);
     const label = m.label || String(i + 1);
     const tw = c.measureText(label).width + 10;
     c.beginPath();
     c.roundRect(x, 2, tw, RULER - 4, 4);
     c.fill();
-    c.fillStyle = "#fff";
+    c.fillStyle = colors.panel;
     c.fillText(label, x + 5, RULER / 2);
   });
   // Play head.
@@ -484,25 +591,27 @@ function fitRoll() {
 
 const HAND = { L: "left", R: "right" };
 
+// A key being played takes its hand's colour, the same as its notes; the hovered key is grey.
+const keyLight = (k, sounding) => (sounding.has(k) ? colors[sounding.get(k)] : k === hoverKey ? colors["hover-key"] : null);
+
 function drawRoll(now) {
   if (roll.classList.contains("hidden")) return;
+  if (st.rollDir === "h") return drawFalling(now);
   const { c, w, h } = size(roll);
   const { low, high } = rollRange;
   const row = h / (high - low + 1);
   const top = (p) => (high - p) * row;
-  // Lanes: a black key's darker; a line at every octave (under each C).
+  c.fillStyle = colors.bg;
+  c.fillRect(0, 0, w, h);
+  c.save();
+  c.beginPath();
+  c.roundRect(KEYS_W + KEYS_GAP, 0, w - KEYS_W - KEYS_GAP, h, 10);
+  c.clip();
   c.fillStyle = colors.roll;
   c.fillRect(0, 0, w, h);
-  for (let k = low; k <= high; k++) {
-    if (isBlackKey(k)) {
-      c.fillStyle = colors["roll-black"];
-      c.fillRect(0, top(k), w, row);
-    }
-    if (k % 12 === 0 || k % 12 === 5) {
-      c.fillStyle = colors.line;
-      c.fillRect(0, Math.round(top(k) + row) - 1, w, k % 12 === 0 ? 1.5 : 0.75);
-    }
-  }
+  // Rails: a faint line between every two keys' rows.
+  c.fillStyle = colors.rail;
+  for (let k = low; k < high; k++) c.fillRect(0, Math.round(top(k)), w, 1);
   const shift = st.followPitch ? semitones() : 0;
   const t0 = tAt(KEYS_W);
   const t1 = tAt(w);
@@ -512,7 +621,7 @@ function drawRoll(now) {
   c.textBaseline = "middle";
   for (const n of st.notes) {
     const hand = n.hand ?? "R";
-    if (n.end < t0 || n.start > t1 || !st.hands[hand]) continue;
+    if (n.end < t0 || n.start > t1) continue;
     const pitch = n.pitch + shift;
     if (pitch < low - 0.5 || pitch > high + 0.5) continue;
     const x = xAt(n.start);
@@ -528,58 +637,195 @@ function drawRoll(now) {
     c.fill();
     // The note's name inside it, when it fits.
     if (row >= 11 && nw >= 26) {
-      c.fillStyle = "#fff";
+      c.fillStyle = colors[name + "-ink"];
       c.fillText(noteName(Math.round(pitch)), x + 4, y + nh / 2 + 0.5);
     }
   }
   c.fillStyle = colors.ink;
   c.fillRect(Math.round(xAt(now)) - 1, 0, 2, h);
+  c.restore();
+  c.save();
+  c.beginPath();
+  c.roundRect(0, 0, KEYS_W, h, 10);
+  c.clip();
   drawKeyboard(c, h, row, top, sounding);
+  c.restore();
 }
 
-// The keyboard, drawn like a piano turned on its side: white keys as wide
-// as the piano's (their edges in the middle of the black keys between
-// them), black keys shorter on top. A key being played lights up in its
-// hand's colour; the hovered key too.
+// The keyboard, drawn like a piano turned on its side: white keys all the
+// same size, seven to an octave, black keys shorter on top, each on its
+// notes' row. A key being played lights up in its
+// hand's colour, the hovered key too: the whole key, in its own shape.
+const WHITE_AT = { 0: 0, 2: 1, 4: 2, 5: 3, 7: 4, 9: 5, 11: 6 }; // C D E F G A B
 function drawKeyboard(c, h, row, top, sounding) {
   const { low, high } = rollRange;
   const blackW = Math.round(KEYS_W * 0.6);
-  // A key being played takes its hand's colour, the same as its notes.
-  const lightOf = (k) => (sounding.has(k) ? colors[sounding.get(k)] : k === hoverKey ? colors["hover-key"] : null);
+  const lightOf = (k) => keyLight(k, sounding);
   c.fillStyle = "#fbfaf7";
   c.fillRect(0, 0, KEYS_W, h);
   for (let k = low; k <= high; k++) {
     if (isBlackKey(k)) continue;
-    // From the middle of the black key below (or this row's bottom) to the
-    // middle of the black key above (or this row's top).
-    const bottom = top(k) + row + (isBlackKey(k - 1) ? row / 2 : 0);
-    const upper = top(k) - (isBlackKey(k + 1) ? row / 2 : 0);
+    // The seven white keys share their octave's twelve rows equally.
+    const pc = k % 12;
+    const white = 12 / 7;
+    const bottom = top(k - pc) + row - WHITE_AT[pc] * white * row;
+    const upper = bottom - white * row;
     const lit = lightOf(k);
     if (lit) {
       c.fillStyle = lit;
-      c.fillRect(0, upper, KEYS_W - 1, bottom - upper);
+      c.fillRect(0, Math.round(upper), KEYS_W - 1, Math.round(bottom) - Math.round(upper));
     }
     c.fillStyle = "#b9bdc4";
     c.fillRect(0, Math.round(upper), KEYS_W, 1);
     if (k % 12 === 0 && row >= 5) {
-      c.fillStyle = lit ? "#fff" : "#5b616b";
+      c.fillStyle = sounding.has(k) ? colors[sounding.get(k) + "-ink"] : "#5b616b";
       c.font = `600 ${clamp(Math.floor(row * 1.4), 8, 11)}px system-ui, sans-serif`;
       c.textAlign = "right";
       c.textBaseline = "middle";
-      c.fillText(noteName(k), KEYS_W - 4, (upper + bottom) / 2 + 0.5);
+      c.fillText(noteName(k), KEYS_W - 4, top(k) + row / 2 + 0.5);
       c.textAlign = "left";
     }
   }
   for (let k = low; k <= high; k++) {
     if (!isBlackKey(k)) continue;
-    const lit = lightOf(k);
-    c.fillStyle = lit ?? "#23262c";
+    c.fillStyle = "#23262c";
     c.beginPath();
     c.roundRect(0, top(k) + 0.5, blackW, row - 1, [0, 3, 3, 0]);
     c.fill();
+    const lit = lightOf(k);
+    if (lit) {
+      // Lit inside its dark edge, so it still reads as a black key.
+      c.fillStyle = lit;
+      c.beginPath();
+      c.roundRect(0, top(k) + 1.5, blackW - 1, row - 3, [0, 2, 2, 0]);
+      c.fill();
+    }
   }
-  c.fillStyle = colors.line;
-  c.fillRect(KEYS_W - 1, 0, 1, h);
+}
+
+// The horizontal piano roll: the keyboard along the bottom and the notes
+// falling onto it. White keys all the same width, black keys narrower on
+// their boundary, and every note exactly as wide as its key. Now is the
+// bottom of the notes' card; time runs up at the waveform's scale, so
+// its zoom sets the speed. The keyboard and the notes are two cards, KEYS_GAP apart.
+const KEYS_GAP = 6;
+const BLACK_W = 0.6; // a black key's width, in white keys
+const keysH = () => clamp(Math.round(roll.clientHeight * 0.24), 72, 130);
+function fallGeometry() {
+  const { low, high } = rollRange;
+  const whites = [];
+  for (let k = low; k <= high; k++) if (!isBlackKey(k)) whites.push(k);
+  const W = roll.clientWidth / whites.length;
+  const keyTop = roll.clientHeight - keysH();
+  const hit = keyTop - KEYS_GAP; // the bottom of the notes' card: now
+  const blackH = Math.round((roll.clientHeight - keyTop) * 0.6);
+  // A key's left edge and width.
+  const box = (k) => {
+    if (!isBlackKey(k)) return { x: whites.indexOf(k) * W, w: W };
+    return { x: (whites.indexOf(k - 1) + 1) * W - (W * BLACK_W) / 2, w: W * BLACK_W };
+  };
+  // The key under x: a black key wins where it lies on top (all of the notes' card, the keyboard's upper part).
+  const keyAt = (x, y) => {
+    if (y < keyTop + blackH)
+      for (let k = low; k <= high; k++) {
+        if (!isBlackKey(k)) continue;
+        const r = box(k);
+        if (x >= r.x && x < r.x + r.w) return k;
+      }
+    return whites[clamp(Math.floor(x / W), 0, whites.length - 1)];
+  };
+  return { W, hit, keyTop, blackH, box, keyAt, tAt: (y) => position() + (hit - y) / st.view.pps };
+}
+function drawFalling(now) {
+  const { c, w, h } = size(roll);
+  const { low, high } = rollRange;
+  const { W, hit, keyTop, blackH, box } = fallGeometry();
+  const yAt = (t) => hit - (t - now) * st.view.pps;
+  c.fillStyle = colors.bg;
+  c.fillRect(0, 0, w, h);
+  c.save();
+  c.beginPath();
+  c.roundRect(0, 0, w, hit, 10);
+  c.clip();
+  c.fillStyle = colors.roll;
+  c.fillRect(0, 0, w, hit);
+  // Rails: a faint line between every two white keys.
+  c.fillStyle = colors.rail;
+  for (let x = W; x < w - 1; x += W) c.fillRect(Math.round(x), 0, 1, hit);
+  const shift = st.followPitch ? semitones() : 0;
+  const t1 = now + hit / st.view.pps;
+  const sounding = new Map();
+  c.font = `600 ${clamp(Math.floor(W / 2.6), 8, 11)}px system-ui, sans-serif`;
+  c.textBaseline = "bottom";
+  c.textAlign = "center";
+  // White keys' notes first, so a black key's notes sit on top where they meet.
+  const shown = st.notes.filter((n) => {
+    const p = Math.round(n.pitch + shift);
+    return n.end >= now && n.start <= t1 && p >= low && p <= high;
+  });
+  shown.sort((m, n) => isBlackKey(Math.round(m.pitch + shift)) - isBlackKey(Math.round(n.pitch + shift)));
+  for (const n of shown) {
+    const k = Math.round(n.pitch + shift);
+    const name = HAND[n.hand ?? "R"];
+    if (n.start <= now) sounding.set(k, name);
+    const r = box(k);
+    const x = r.x + 1;
+    const nw = Math.max(2, r.w - 2);
+    const y = yAt(n.end);
+    const nh = Math.max(3, (n.end - n.start) * st.view.pps);
+    c.fillStyle = colors[name];
+    c.beginPath();
+    c.roundRect(x, y, nw, nh, Math.min(4, nw / 2));
+    c.fill();
+    if (nw >= 20 && nh >= 16) {
+      c.fillStyle = colors[name + "-ink"];
+      c.fillText(noteName(k), x + nw / 2, Math.min(y + nh, hit) - 3);
+    }
+  }
+  c.restore();
+  c.textAlign = "left";
+  // The keyboard.
+  const kh = h - keyTop;
+  c.save();
+  c.beginPath();
+  c.roundRect(0, keyTop, w, kh, 10);
+  c.clip();
+  c.fillStyle = "#fbfaf7";
+  c.fillRect(0, keyTop, w, kh);
+  for (let k = low; k <= high; k++) {
+    if (isBlackKey(k)) continue;
+    const r = box(k);
+    const lit = keyLight(k, sounding);
+    if (lit) {
+      c.fillStyle = lit;
+      c.fillRect(Math.round(r.x) + 1, keyTop, Math.round(r.x + r.w) - Math.round(r.x) - 1, kh);
+    }
+    c.fillStyle = "#b9bdc4";
+    c.fillRect(Math.round(r.x), keyTop, 1, kh);
+    if (k % 12 === 0 && W >= 14) {
+      c.fillStyle = sounding.has(k) ? colors[sounding.get(k) + "-ink"] : "#5b616b";
+      c.font = `600 ${clamp(Math.floor(W / 2.4), 8, 11)}px system-ui, sans-serif`;
+      c.textAlign = "center";
+      c.fillText(noteName(k), r.x + W / 2, h - 5);
+      c.textAlign = "left";
+    }
+  }
+  for (let k = low; k <= high; k++) {
+    if (!isBlackKey(k)) continue;
+    const r = box(k);
+    c.fillStyle = "#23262c";
+    c.beginPath();
+    c.roundRect(r.x, keyTop, r.w, blackH, [0, 0, 3, 3]);
+    c.fill();
+    const lit = keyLight(k, sounding);
+    if (lit) {
+      c.fillStyle = lit;
+      c.beginPath();
+      c.roundRect(r.x + 1, keyTop, r.w - 2, blackH - 1, [0, 0, 2, 2]);
+      c.fill();
+    }
+  }
+  c.restore();
 }
 
 function drawOver(now) {
@@ -606,9 +852,10 @@ function drawOver(now) {
   const v1 = sx(tAt(wave.clientWidth));
   c.strokeStyle = colors.accent;
   c.lineWidth = 2;
-  c.strokeRect(v0 + 1, 1, Math.max(4, v1 - v0 - 2), h - 2);
-  c.fillStyle = colors.ink;
-  c.fillRect(sx(now), 0, 2, h);
+  // Rounded like the strip's own corners, so its frame is whole at both ends.
+  c.beginPath();
+  c.roundRect(v0 + 1, 1, Math.max(4, v1 - v0 - 2), h - 2, 9);
+  c.stroke();
 }
 
 let frame = 0;
@@ -621,6 +868,12 @@ function paint() {
   drawWave(now);
   drawRoll(now);
   drawOver(now);
+  const here = !!markHere(now);
+  const title = (here ? "Remove this marker" : "Add a marker") + hint("mark");
+  if ($("addMark").title !== title) {
+    $("addMark").title = title;
+    $("addMark").setAttribute("aria-pressed", String(here));
+  }
 }
 
 /* ---------- The loop of frames while playing ---------- */
@@ -652,13 +905,21 @@ function showTip(e, text) {
   tip.style.top = `${e.clientY - box.top - 28}px`;
 }
 
+// The marker whose label, on the ruler, is under the pointer.
+const markAt = (e) => e.offsetY < RULER && st.marks.find((m) => e.offsetX >= xAt(m.t) - 2 && e.offsetX <= xAt(m.t) + 24);
+// A double click adds a marker there, or removes the one whose label it is on.
+wave.addEventListener("dblclick", (e) => {
+  const t = clamp(tAt(e.offsetX), 0, st.duration);
+  toggleMark(t, markAt(e) || markHere(t));
+});
+
 let drag = null;
 wave.addEventListener("pointerdown", (e) => {
-  if (!st.duration) return;
+  if (!st.duration || e.button) return;
   wave.setPointerCapture(e.pointerId);
   const x = e.offsetX;
   const edge = loopReady() && [["a", st.loop.a], ["b", st.loop.b]].find(([, t]) => Math.abs(xAt(t) - x) < 8);
-  const mark = e.offsetY < RULER && st.marks.find((m) => x >= xAt(m.t) - 2 && x <= xAt(m.t) + 24);
+  const mark = markAt(e);
   drag = { x, t: tAt(x), edge: edge ? edge[0] : null, mark, moved: false };
 });
 wave.addEventListener("pointermove", (e) => {
@@ -699,7 +960,6 @@ function wheel(e) {
   if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) setView(st.view.start + (e.deltaX || e.deltaY) / st.view.pps, st.view.pps);
   else zoom(Math.exp(-e.deltaY * 0.002), x);
   st.follow = false;
-  renderFollow();
 }
 wave.addEventListener("wheel", wheel, { passive: false });
 roll.addEventListener("wheel", wheel, { passive: false });
@@ -709,7 +969,6 @@ const overSeek = (e) => {
   const t = (e.offsetX / over.clientWidth) * st.duration;
   setView(t - wave.clientWidth / st.view.pps / 2, st.view.pps);
   st.follow = false;
-  renderFollow();
 };
 over.addEventListener("pointerdown", (e) => {
   overDrag = true;
@@ -723,18 +982,29 @@ const rowAt = (y) => {
   const row = roll.clientHeight / (rollRange.high - rollRange.low + 1);
   return rollRange.high - Math.floor(y / row);
 };
-roll.addEventListener("pointermove", (e) => {
-  const key = rowAt(e.offsetY);
-  if (e.offsetX < KEYS_W) {
-    hoverKey = key;
-    showTip(e, `${noteName(key)} — click to hear it`);
+// What is under the pointer on the piano roll, in either layout: a key on
+// the keyboard, or a key and a time among the notes (and the note there).
+function rollAt(e) {
+  let key, t, onKeys;
+  if (st.rollDir === "h") {
+    const g = fallGeometry();
+    key = g.keyAt(e.offsetX, e.offsetY);
+    onKeys = e.offsetY > g.keyTop;
+    t = g.tAt(e.offsetY);
   } else {
-    hoverKey = null;
-    const t = tAt(e.offsetX);
-    const shift = st.followPitch ? semitones() : 0;
-    const n = st.notes.find((n) => st.hands[n.hand ?? "R"] && Math.round(n.pitch + shift) === key && n.start <= t && t <= n.end);
-    showTip(e, n ? `${noteName(Math.round(n.pitch + shift))} · ${n.hand === "L" ? "left" : "right"} hand · ${fmt(n.start)}` : "");
+    key = rowAt(e.offsetY);
+    onKeys = e.offsetX < KEYS_W;
+    t = tAt(e.offsetX);
   }
+  const shift = st.followPitch ? semitones() : 0;
+  const note = onKeys ? null : st.notes.find((n) => Math.round(n.pitch + shift) === key && n.start <= t && t <= n.end);
+  return { key, t, onKeys, note, shift };
+}
+roll.addEventListener("pointermove", (e) => {
+  const { key, onKeys, note: n, shift } = rollAt(e);
+  hoverKey = onKeys ? key : null;
+  if (onKeys) showTip(e, `${noteName(key)} — click to hear it`);
+  else showTip(e, n ? `${noteName(Math.round(n.pitch + shift))} · ${n.hand === "L" ? "left" : "right"} hand · ${fmt(n.start)}` : "");
   draw();
 });
 roll.addEventListener("pointerleave", () => {
@@ -743,12 +1013,9 @@ roll.addEventListener("pointerleave", () => {
   draw();
 });
 roll.addEventListener("click", (e) => {
-  const key = rowAt(e.offsetY);
-  if (e.offsetX < KEYS_W) return playKey(key);
-  const t = tAt(e.offsetX);
-  const shift = st.followPitch ? semitones() : 0;
-  const n = st.notes.find((n) => Math.round(n.pitch + shift) === key && n.start <= t && t <= n.end);
-  seek(n ? n.start : t);
+  const { key, t, onKeys, note } = rollAt(e);
+  if (onKeys) return playKey(key);
+  seek(note ? note.start : clamp(t, 0, st.duration));
 });
 
 async function playKey(key) {
@@ -889,22 +1156,55 @@ function zipOne(name, data) {
 }
 
 let downloads = null;
-async function saveMidi() {
-  const base = (st.name.replace(/\.[^.]*$/, "") || "notes").replace(/[^\w\- ]+/g, " ").trim() || "notes";
-  const mid = midiBytes();
+// Saves a file made here: as a .zip inside Claude (the only type it lets
+// through), as the file itself elsewhere.
+async function saveFile(name, bytes, type) {
   if (downloads) {
     try {
-      await downloads.save({ filename: `${base} notes.zip`, data: zipOne(`${base}.mid`, mid) });
+      await downloads.save({ filename: `${name}.zip`, data: zipOne(name, bytes) });
     } catch (error) {
       console.warn(error);
     }
     return;
   }
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([mid], { type: "audio/midi" }));
-  a.download = `${base}.mid`;
+  a.href = URL.createObjectURL(new Blob([bytes], { type }));
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function saveMidi() {
+  const base = (st.name.replace(/\.[^.]*$/, "") || "notes").replace(/[^\w\- ]+/g, " ").trim() || "notes";
+  return saveFile(`${base}.mid`, midiBytes(), "audio/midi");
+}
+// What was set up here, as JSON: the markers of every song that has some
+// (the song's file name, size and SHA-256, each marker's time in seconds
+// and its label) and the keyboard shortcuts that differ from the defaults.
+function saveData() {
+  saveSong();
+  const songs = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key.startsWith("learnote:song:")) continue;
+      const saved = store.get(key.slice("learnote:".length), {});
+      if (!saved.marks?.length) continue;
+      const id = key.slice("learnote:song:".length);
+      const cut = id.lastIndexOf("|");
+      songs.push({
+        song: saved.name ?? (cut < 0 ? id : id.slice(0, cut)),
+        size: cut < 0 ? null : +id.slice(cut + 1),
+        sha256: saved.hash ?? null,
+        markers: saved.marks.map((m, n) => ({ time: +m.t.toFixed(3), label: m.label || String(n + 1) })),
+      });
+    }
+  } catch {
+    // storage unavailable: only the shortcuts are saved
+  }
+  const usual = defaultKeys();
+  const shortcuts = Object.fromEntries(Object.entries(keymap).filter(([id, key]) => key !== usual[id]));
+  const data = { app: "learnote", songs, shortcuts };
+  return saveFile("learnote.json", new TextEncoder().encode(JSON.stringify(data, null, 2) + "\n"), "application/json");
 }
 
 /* ---------- Metronome ---------- */
@@ -923,10 +1223,9 @@ function metroTick() {
     o.connect(g).connect(st.clicks);
     o.start(m.next);
     o.stop(m.next + 0.06);
-    const beat = m.beat % m.beats;
-    setTimeout(() => renderDots(beat), Math.max(0, (m.next - st.ctx.currentTime) * 1000));
+    setTimeout(() => m.on && flashBpm(first), Math.max(0, (m.next - st.ctx.currentTime) * 1000));
     m.beat++;
-    m.next += 60 / m.bpm;
+    m.next += 60 / tempo();
   }
 }
 
@@ -937,9 +1236,11 @@ async function metroToggle() {
   m.on = !m.on;
   m.beat = 0;
   m.next = st.ctx.currentTime + 0.05;
-  if (!m.on) renderDots(-1);
   render();
 }
+
+// The tempo heard: the song's tempo, scaled with the speed when following it.
+const tempo = () => st.metro.bpm * (st.metro.follow ? st.rate : 1);
 
 function setBpm(v) {
   st.metro.bpm = clamp(Math.round(v), 30, 300);
@@ -954,25 +1255,26 @@ function tap() {
   st.metro.taps = taps.slice(-6);
   if (taps.length >= 2) {
     const gaps = taps.slice(1).map((t, i) => t - taps[i]);
-    setBpm(60000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length));
+    // Taps follow the song as heard: undo the speed when the click follows it.
+    setBpm(60000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length) / (st.metro.follow ? st.rate : 1));
   }
 }
 
-// The metronome's beat, on its menu entry when the menu is open.
-function renderDots(active) {
-  const el = document.getElementById("metroBeat");
-  if (el) el.textContent = active < 0 ? "" : "●".repeat(active + 1) + "○".repeat(st.metro.beats - active - 1);
+// The metronome's beat: a flash of its tempo, longer on the first beat.
+let flash = 0;
+function flashBpm(first) {
+  $("bpm").classList.add("tick");
+  clearTimeout(flash);
+  flash = setTimeout(() => $("bpm").classList.remove("tick"), first ? 160 : 90);
 }
 
 /* ---------- Showing it ---------- */
 
 function renderPlay() {
   $("playIcon").innerHTML = st.playing ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
-  $("play").title = st.playing ? "Pause (Space)" : "Play (Space)";
+  $("play").title = (st.playing ? "Pause" : "Play") + hint("play");
   draw();
 }
-const renderFollow = () => {};
-const renderZoom = () => {};
 
 function renderNotes() {
   const el = $("notesState");
@@ -992,24 +1294,46 @@ function renderNotes() {
   draw();
 }
 
+// A slider's fill, from its neutral value to its value (see input[type=range] in the CSS).
+function paintRange(el, neutral) {
+  const f = (v) => (v - el.min) / (el.max - el.min);
+  const a = f(neutral);
+  const b = f(+el.value);
+  el.style.setProperty("--mark", a);
+  el.style.setProperty("--lo", Math.min(a, b));
+  el.style.setProperty("--hi", Math.max(a, b));
+}
+
 function render() {
   const signed = (v) => (v > 0 ? "+" : "") + v;
-  $("semiVal").textContent = narrow.matches && st.cents ? `${signed(st.semis)} ${signed(st.cents)}¢` : signed(st.semis);
+  const m = st.metro;
+  $("semiVal").textContent = signed(st.semis);
   $("cents").textContent = signed(st.cents);
   $("speedVal").textContent = `${Math.round(st.rate * 100)}%`;
-  $("semiSlider").value = st.semis;
-  $("centSlider").value = st.cents;
-  $("speedSlider").value = Math.round(st.rate * 100);
-  $("presets").innerHTML = PRESETS.map((p) => `<button data-rate="${p}" aria-pressed="${Math.abs(st.rate - p) < 1e-6}">${p * 100}</button>`).join("");
+  paintRange($("volume"), 0);
+  $("semis").classList.toggle("changed", st.semis !== 0 || st.cents !== 0);
+  $("speed").classList.toggle("changed", st.rate !== 1);
+  $("metroOn").setAttribute("aria-pressed", String(m.on));
+  $("bpmVal").textContent = m.bpm;
+  $("bpmCap").textContent = m.follow && st.rate !== 1 ? `plays ${Math.round(tempo())}` : "Tempo";
+  $("follow").setAttribute("aria-pressed", String(m.follow));
+  $("meters").innerHTML = METERS.map((b) => `<button data-beats="${b}" aria-pressed="${m.beats === b}">${meterName(b)}</button>`).join("");
+  $("presets").innerHTML = PRESETS.map((p) => `<button data-rate="${p}" aria-pressed="${Math.abs(st.rate - p) < 1e-6}">${Math.round(p * 100)}</button>`).join("");
+  for (const [seg, btn, key] of OPENERS) {
+    const open = store.get(key, false);
+    $(seg).classList.toggle("open", open);
+    $(btn).setAttribute("aria-expanded", String(open));
+  }
+  $("fitLoop").disabled = !loopReady();
   $("loopOn").setAttribute("aria-pressed", String(looping()));
   $("setA").classList.toggle("set", st.loop.a !== null);
   $("setB").classList.toggle("set", st.loop.b !== null);
-  $("loopText").textContent = loopReady() ? `${fmt(st.loop.a)} – ${fmt(st.loop.b)}` : "";
-  $("setA").title = st.loop.a === null ? "Loop start here ([)" : `Loop start: ${fmt(st.loop.a)} (click to move it here)`;
-  $("setB").title = st.loop.b === null ? "Loop end here (])" : `Loop end: ${fmt(st.loop.b)} (click to move it here)`;
+  $("setA").title = st.loop.a === null ? "Loop start here" + hint("setA") : `Loop start: ${fmt(st.loop.a)} (click to move it here)`;
+  $("setB").title = st.loop.b === null ? "Loop end here" + hint("setB") : `Loop end: ${fmt(st.loop.b)} (click to move it here)`;
   $("dur").textContent = fmt(st.duration, false);
   $("now").textContent = fmt(position());
   $("mute").setAttribute("aria-pressed", String(st.muted));
+  $("mute").title = st.muted ? "Sound is off: turn it on" : "Mute";
   if (st.notesState !== "idle") fitRoll();
   draw();
 }
@@ -1034,39 +1358,39 @@ function openPop(anchor, html, onPick) {
 function closePop(e) {
   if (e && pop.contains(e.target)) return document.addEventListener("pointerdown", closePop, { once: true, capture: true });
   pop.classList.add("hidden");
+  capturing = null;
 }
 
-const SHORTCUTS = [["Space", "Play / pause"], ["[  ]", "Loop start / end"], ["L", "Loop on / off"], ["← →", "Back / forward 1 s"], ["↑ ↓", "Pitch ± a semitone"], [", .", "Speed ± 1 %"], ["+ −", "Zoom"], ["M", "Add a marker"], ["N", "Piano roll on / off"], ["K", "Metronome on / off"], ["T", "Tap the tempo"], ["O", "Open a song"]];
+const METERS = [2, 3, 4, 6];
+const meterName = (b) => (b === 6 ? "6/8" : b + "/4");
 
 function moreMenu(view = "main") {
-  const check = (on) => `role="menuitemcheckbox" aria-checked="${on}"`;
-  const m = st.metro;
   const html =
     view === "keys"
-      ? `<button data-back>‹ Back</button><dl>${SHORTCUTS.map(([k, d]) => `<dt>${k}</dt><dd>${d}</dd>`).join("")}</dl>`
-      : `<h3>Notes</h3>
-     <button data-act="roll" ${check(st.roll)}>Show the piano roll</button>
-     <button data-hand="R" ${check(st.hands.R)}>Right hand</button>
-     <button data-hand="L" ${check(st.hands.L)}>Left hand</button>
-     ${LEVELS.map((l) => `<button data-level="${l.id}" ${check(st.level === l.id)}>${l.label}</button>`).join("")}
+      ? `<button data-back>‹ Back</button><h3>Click a key to change it</h3>${KEY_ROWS.map(
+          ([label, ...ids]) =>
+            `<div class="line keys">${label} <div>${ids.map((id) => `<button data-bind="${id}" aria-pressed="${capturing === id}">${capturing === id ? "Press a key" : keyLabel(keymap[id])}</button>`).join("")}</div></div>`,
+        ).join("")}<hr><button data-act="keysReset">Back to the default keys</button>`
+      : `<h3>Piano roll</h3>
+     <div class="line stack">Show piano roll <div><button data-roll="off" aria-pressed="${!st.roll}">None</button><button data-roll="v" title="Keys on the left, time across" aria-pressed="${st.roll && st.rollDir === "v"}">Vertical</button><button data-roll="h" title="Keys along the bottom, the notes fall" aria-pressed="${st.roll && st.rollDir === "h"}">Horizontal</button></div></div>
+     <div class="line">Notes <div>${LEVELS.map((l) => `<button data-level="${l.id}" aria-pressed="${st.level === l.id}">${l.label}</button>`).join("")}</div></div>
      <button data-act="midi" ${st.notes.length ? "" : "disabled"}>Save the notes as MIDI</button>
-     <hr><h3>Metronome <span id="metroBeat" class="num"></span></h3>
-     <button data-act="metro" ${check(m.on)}>Metronome on</button>
-     <div class="line">${m.bpm} BPM <div><button data-bpm="-1" aria-label="Slower">−</button><button data-bpm="1" aria-label="Faster">+</button><button data-act="tap">Tap</button></div></div>
-     <div class="line">Beats <div>${[2, 3, 4, 6].map((b) => `<button data-beats="${b}" aria-pressed="${m.beats === b}">${b === 6 ? "6/8" : b + "/4"}</button>`).join("")}</div></div>
-     <hr>
+     <h3>Song</h3>
      <button data-act="clearLoop" ${loopReady() ? "" : "disabled"}>Clear the loop</button>
      <button data-act="clearMarks" ${st.marks.length ? "" : "disabled"}>Clear the markers</button>
+     <hr>
      <button data-act="keys">Keyboard shortcuts</button>
+     <button data-act="saveData">Export markers and settings</button>
      <button data-act="install" class="${installer ? "" : "hidden"}">Install as an app</button>`;
   openPop($("more"), html, (d) => {
-    if (d.back !== undefined) return moreMenu();
+    if (d.back !== undefined) return (capturing = null), moreMenu();
     if (d.act === "keys") return moreMenu("keys");
-    if (d.act === "roll") (st.roll = !st.roll), store.set("roll", st.roll), renderNotes();
-    if (d.hand) {
-      st.hands = { ...st.hands, [d.hand]: !st.hands[d.hand] };
-      store.set("hands", st.hands);
-      draw();
+    if (d.bind) return (capturing = capturing === d.bind ? null : d.bind), moreMenu("keys");
+    if (d.act === "keysReset") return (capturing = null), setKeys(defaultKeys()), render(), moreMenu("keys");
+    if (d.roll) {
+      if (d.roll !== "off") store.set("rollDir", (st.rollDir = d.roll));
+      if ((d.roll !== "off") !== st.roll) notesAction();
+      else draw();
     }
     if (d.level) {
       st.level = d.level;
@@ -1074,11 +1398,7 @@ function moreMenu(view = "main") {
       if (worker) worker.postMessage({ type: "options", options: levelOptions() });
     }
     if (d.act === "midi") return closePop(), saveMidi();
-    if (d.cents) setCents(st.cents + +d.cents);
-    if (d.act === "metro") metroToggle();
-    if (d.bpm) setBpm(m.bpm + +d.bpm);
-    if (d.act === "tap") tap();
-    if (d.beats) (m.beats = +d.beats), store.set("beats", m.beats);
+    if (d.act === "saveData") return closePop(), saveData();
     if (d.act === "clearLoop") (st.loop = { a: null, b: null, on: false }), retune();
     if (d.act === "clearMarks") (st.marks = []), saveSong(), draw();
     if (d.act === "install") return closePop(), installer();
@@ -1110,10 +1430,17 @@ function toggleLoop() {
   st.loop.on = !st.loop.on;
   retune();
 }
-function addMark() {
+// The marker the play head is on, if any.
+const markHere = (t = position()) => st.marks.find((m) => Math.abs(m.t - t) < 0.1);
+// The marker button: adds a marker at the play head, or removes the one it
+// is on (the button is lit then; a click on a marker's label goes to it).
+function toggleMark(t = position(), here = markHere(t)) {
   if (!st.duration) return;
-  st.marks.push({ t: position() });
-  st.marks.sort((a, b) => a.t - b.t);
+  if (here) st.marks = st.marks.filter((m) => m !== here);
+  else {
+    st.marks.push({ t });
+    st.marks.sort((a, b) => a.t - b.t);
+  }
   saveSong();
   draw();
 }
@@ -1130,53 +1457,53 @@ on("speedUp", () => setRate(st.rate + 0.01));
 $("presets").addEventListener("click", (e) => e.target.dataset.rate && setRate(+e.target.dataset.rate));
 on("centDown", () => setCents(st.cents - 1));
 on("centUp", () => setCents(st.cents + 1));
-// In a narrow window the presets and the cents are behind the values.
-const narrow = matchMedia("(max-width: 820px)");
-narrow.addEventListener("change", () => render());
-function speedPop() {
-  openPop(
-    $("speed"),
-    `<h3>Speed</h3><div class="line">${PRESETS.map((p) => `<button data-rate="${p}" aria-pressed="${Math.abs(st.rate - p) < 1e-6}">${p * 100}</button>`).join("")}</div>`,
-    (d) => {
-      if (d.rate) setRate(+d.rate);
-      closePop();
-    },
-  );
+// Pitch and Metronome open upward into their extra settings (the strip on
+// their right); which are open is remembered.
+const OPENERS = [
+  ["pitchSeg", "pitchMore", "pitchOpen"],
+  ["metroSeg", "metroMore", "metroOpen"],
+];
+for (const [, btn, key] of OPENERS) on(btn, () => (store.set(key, !store.get(key, false)), render()));
+function setBeats(b) {
+  st.metro.beats = b;
+  store.set("beats", b);
+  render();
 }
-function pitchPop() {
-  openPop(
-    $("semis"),
-    `<h3>Pitch</h3><div class="line">Cents <div><button data-c="-1" aria-label="Down a cent">−</button><b class="num">${st.cents > 0 ? "+" : ""}${st.cents}</b><button data-c="1" aria-label="Up a cent">+</button></div></div><button data-reset>Back to the original key</button>`,
-    (d) => {
-      if (d.c) return setCents(st.cents + +d.c), setTimeout(pitchPop);
-      if (d.reset !== undefined) (st.semis = 0), (st.cents = 0), retune();
-      closePop();
-    },
-  );
+function toggleFollow() {
+  st.metro.follow = !st.metro.follow;
+  store.set("metroFollow", st.metro.follow);
+  render();
 }
-on("speed", speedPop);
-on("speedReset", () => setRate(1));
-on("pitchReset", () => ((st.semis = 0), (st.cents = 0), retune()));
-$("semiSlider").addEventListener("input", (e) => setSemis(+e.target.value));
-$("centSlider").addEventListener("input", (e) => setCents(+e.target.value));
-$("speedSlider").addEventListener("input", (e) => setRate(+e.target.value / 100));
+on("metroOn", metroToggle);
+on("bpmDown", () => setBpm(st.metro.bpm - 1));
+on("bpmUp", () => setBpm(st.metro.bpm + 1));
+on("tap", tap);
+$("meters").addEventListener("click", (e) => e.target.dataset.beats && setBeats(+e.target.dataset.beats));
+on("follow", toggleFollow);
+// A click on a value puts it back: the original key, 100 %.
+on("speed", () => setRate(1));
+on("semis", () => ((st.semis = 0), (st.cents = 0), retune()));
 on("semiDown", () => setSemis(st.semis - 1));
 on("semiUp", () => setSemis(st.semis + 1));
-on("semis", () => narrow.matches && pitchPop());
 on("zoomIn", () => zoom(1.6));
 on("zoomOut", () => zoom(1 / 1.6));
-on("addMark", addMark);
+on("addMark", () => toggleMark());
+on("fitSong", fitSong);
+on("fitLoop", fitLoop);
 on("more", () => moreMenu());
 $("volume").value = st.volume;
-$("volume").addEventListener("input", (e) => {
-  st.volume = +e.target.value;
+function setVolume(v) {
+  st.volume = clamp(Math.round(v), 0, 150);
   store.set("volume", st.volume);
+  $("volume").value = st.volume;
+  paintRange($("volume"), 0);
   applyVolume();
-});
+}
+$("volume").addEventListener("input", (e) => setVolume(+e.target.value));
 on("mute", () => ((st.muted = !st.muted), applyVolume(), render()));
 
 // Holding − or + repeats.
-for (const id of ["speedDown", "speedUp", "centDown", "centUp"]) {
+for (const id of ["speedDown", "speedUp", "centDown", "centUp", "bpmDown", "bpmUp"]) {
   let timer = null;
   const b = $(id);
   const stopRepeat = () => clearTimeout(timer);
@@ -1189,37 +1516,27 @@ for (const id of ["speedDown", "speedUp", "centDown", "centUp"]) {
   for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, stopRepeat);
 }
 
-const KEYS = {
-  " ": togglePlay,
-  l: toggleLoop,
-  "[": setA,
-  "]": setB,
-  a: setA,
-  b: setB,
-  m: addMark,
-  n: notesAction,
-  k: metroToggle,
-  t: tap,
-  o: () => $("file").click(),
-  Home: () => seek(looping() ? st.loop.a : 0),
-  ArrowLeft: (e) => seek(position() - (e.shiftKey ? 5 : 1)),
-  ArrowRight: (e) => seek(position() + (e.shiftKey ? 5 : 1)),
-  ArrowUp: () => setSemis(st.semis + 1),
-  ArrowDown: () => setSemis(st.semis - 1),
-  ",": () => setRate(st.rate - 0.01),
-  ".": () => setRate(st.rate + 0.01),
-  "+": () => zoom(1.6),
-  "=": () => zoom(1.6),
-  "-": () => zoom(1 / 1.6),
-};
 document.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, select")) return;
-  const fn = KEYS[e.key] ?? KEYS[e.key.toLowerCase()];
-  if (!fn) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (capturing) {
+    // The menu is waiting for a shortcut's new key; Escape leaves it as it was.
+    if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
+    e.preventDefault();
+    if (e.key !== "Escape") bindKey(capturing, keyName(e));
+    capturing = null;
+    render();
+    return moreMenu("keys");
+  }
+  if (e.target.closest("input, select")) return;
+  const idOf = (key) => Object.keys(keymap).find((id) => keymap[id] === key);
+  // "=" is "+" without Shift on many keyboards.
+  const id = idOf(keyName(e)) ?? (e.key === "=" ? idOf("+") : undefined);
+  if (!id) return;
   e.preventDefault();
   if (e.target.closest("button") && e.key === " ") e.target.blur();
-  fn(e);
+  ACTIONS[id][1]();
 });
+setKeys(keymap);
 
 // Dropping a file anywhere opens it.
 let dragDepth = 0;
@@ -1240,7 +1557,6 @@ new MutationObserver(() => (readColors(), draw())).observe(document.documentElem
 /* ---------- Start ---------- */
 
 readColors();
-renderDots(-1);
 render();
 renderPlay();
 requestAnimationFrame(tick);
