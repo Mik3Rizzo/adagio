@@ -172,6 +172,7 @@ function seek(t) {
     st.anchor = { input: st.pos, at: st.ctx.currentTime };
   }
   keepInView(st.pos, true);
+  $("now").textContent = fmt(st.pos);
   draw();
 }
 
