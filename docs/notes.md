@@ -21,14 +21,19 @@ an app (PWA) and works offline.
 
 ## Files
 
+The page and what makes it installable (`index.html`, `sw.js`,
+`manifest.webmanifest`, `icon.svg`) sit at the root, where a static host
+serves them; the app's own code is in `src/`, other people's in `vendor/`,
+and these notes in `docs/`. Files named below without a folder are in `src/`.
+
 | File | What it is |
 | --- | --- |
 | `index.html` | The page: all the markup and CSS. Sections in order: header, the song view (waveform, overview, piano roll), the dock of controls (Pitch, Metronome, Player, Speed), the ⋯ menu's popover. Colours are CSS variables at the top (`light-dark()`, so light and dark themes). |
-| `app.js` | Everything else on the page: audio, drawing, controls, menus, keys. Read its section headings (`/* ---------- … ---------- */`). |
-| `notes.js` | The note finder, ported line for line from Spotify's Basic Pitch (`note_creation.py`): the model's windows, the grid of its answers, finding notes in it. Pure, no DOM. Goes beyond the original where its notes came out wrong (held notes cut into pieces, fast repeated notes merged, stubs before a note, faint notes without an onset, shadows of a note on its octave or overtones): its header lists each change, so it is no longer identical to EarBee's `src/core/notes.js`. |
-| `notes-worker.js` | A module Worker: runs the Basic Pitch model (ONNX Runtime Web, WASM) window by window and finds the notes 30 s at a time as the answers come in. |
-| `hands.js` | Guesses the hand for each note (chord by chord, two moving hand centres, a reach limit, splitting chords only at gaps). Pure. |
-| `score.js` | A score for the song: reads a MIDI file's notes and places them on the recording (dynamic time warping of the score against the model's grid, then each note moved to the model's onset for its key nearby). Pure. |
+| `src/app.js` | Everything else on the page: audio, drawing, controls, menus, keys. Read its section headings (`/* ---------- … ---------- */`). |
+| `src/notes.js` | The note finder, ported line for line from Spotify's Basic Pitch (`note_creation.py`): the model's windows, the grid of its answers, finding notes in it. Pure, no DOM. Goes beyond the original where its notes came out wrong (held notes cut into pieces, fast repeated notes merged, stubs before a note, faint notes without an onset, shadows of a note on its octave or overtones): its header lists each change, so it is no longer identical to EarBee's `src/core/notes.js`. |
+| `src/notes-worker.js` | A module Worker: runs the Basic Pitch model (ONNX Runtime Web, WASM) window by window and finds the notes 30 s at a time as the answers come in. |
+| `src/hands.js` | Guesses the hand for each note (chord by chord, two moving hand centres, a reach limit, splitting chords only at gaps). Pure. |
+| `src/score.js` | A score for the song: reads a MIDI file's notes and places them on the recording (dynamic time warping of the score against the model's grid, then each note moved to the model's onset for its key nearby). Pure. |
 | `vendor/signalsmith-stretch.mjs` | Signalsmith Stretch 1.3.2 (MIT): time-stretch and pitch-shift in an AudioWorklet. Also loaded as the worklet module itself. |
 | `vendor/ort.wasm.bundle.min.mjs`, `vendor/ort-wasm-simd-threaded.wasm` | ONNX Runtime Web 1.31.1 (MIT), WASM only, single-threaded. |
 | `vendor/basic-pitch-model.mjs` | Basic Pitch's model (Spotify, Apache 2.0), `nmp.onnx` as base64 (the Claude artifact host can't serve `.onnx`). |

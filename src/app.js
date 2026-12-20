@@ -1,7 +1,7 @@
 // Adagio: a practice player for learning a song by slowing it down.
 // Audio: Signalsmith Stretch (MIT) in an AudioWorklet does speed, pitch and
 // the A–B loop on the decoded song. Notes: notes-worker.js (Basic Pitch).
-import SignalsmithStretch from "./vendor/signalsmith-stretch.mjs";
+import SignalsmithStretch from "../vendor/signalsmith-stretch.mjs";
 import { isBlackKey, minFramesFor, RATE } from "./notes.js";
 import { assignHands } from "./hands.js";
 import { handsFromTracks, isMidi, readMidi } from "./score.js";
@@ -194,7 +194,7 @@ async function ensureAudio() {
   st.ready = (async () => {
     const ctx = new AudioContext({ latencyHint: "interactive" });
     st.ctx = ctx;
-    SignalsmithStretch.moduleUrl = new URL("./vendor/signalsmith-stretch.mjs", import.meta.url).href;
+    SignalsmithStretch.moduleUrl = new URL("../vendor/signalsmith-stretch.mjs", import.meta.url).href;
     const stretch = await SignalsmithStretch(ctx);
     st.out = ctx.createGain();
     st.clicks = ctx.createGain();

@@ -13,11 +13,11 @@
 //            heard, they are placed on it and sent in place of the notes found
 //   ←      { type: "notes", ..., score: { shift, heard, fit } }  then
 //   ←      { type: "error", message }
-import * as ort from "./vendor/ort.wasm.bundle.min.mjs";
+import * as ort from "../vendor/ort.wasm.bundle.min.mjs";
 import { createGrid, notesInPart, notesInSeconds, partCount, partNeeds, tempoOf, WINDOW, windowStart } from "./notes.js";
 import { alignScore } from "./score.js";
 
-ort.env.wasm.wasmPaths = { wasm: new URL("./vendor/ort-wasm-simd-threaded.wasm", import.meta.url).href };
+ort.env.wasm.wasmPaths = { wasm: new URL("../vendor/ort-wasm-simd-threaded.wasm", import.meta.url).href };
 ort.env.wasm.numThreads = 1;
 
 const BATCH = 4;
@@ -32,7 +32,7 @@ let bars = []; // the score's bar starts, in its own seconds
 let tempo = null; // the song's tempo, once all of it is heard (0: none found)
 
 async function load() {
-  const { default: base64 } = await import("./vendor/basic-pitch-model.mjs");
+  const { default: base64 } = await import("../vendor/basic-pitch-model.mjs");
   const model = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
   return ort.InferenceSession.create(model, { executionProviders: ["wasm"] });
 }
