@@ -20,7 +20,11 @@
       },
       {
         "area": "Piano Roll",
-        "text": "See the song's notes, found automatically in the recording, sideways or falling onto the keys"
+        "text": "See the song's notes, found automatically in the recording, falling onto the keys or sideways"
+      },
+      {
+        "area": "Piano Roll",
+        "text": "Choose how readily notes are found, from only the clear ones to the faint ones too"
       },
       {
         "area": "Hands",
@@ -32,7 +36,7 @@
       },
       {
         "area": "Companion Files",
-        "text": "Open a companion file on its own and play it without a recording"
+        "text": "Open a companion file on its own and play it without a recording, or add the recording later"
       },
       {
         "area": "Sheet Music",
@@ -53,6 +57,10 @@
       {
         "area": "App",
         "text": "Install it as an app and use it offline; songs, loop and markers are remembered"
+      },
+      {
+        "area": "App",
+        "text": "See the version and what is new from About, in the menu"
       }
     ]
   }
