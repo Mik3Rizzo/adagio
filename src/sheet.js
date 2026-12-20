@@ -25,6 +25,7 @@ const settings = (look) => {
     }
     s.display.padding = [14, 10];
   }
+  s.core.includeNoteBounds = true; // where each note head is, to light the ones sounding
   s.core.useWorkers = false; // drawn here: a score is a few pages
   s.core.enableLazyLoading = true; // only the lines in view are drawn; all are laid out, so every beat has its place
   s.core.smuflFontSources = new Map([[alphaTab.FontFileFormat.Woff2, new URL("../vendor/Bravura.woff2", import.meta.url).href]]);
@@ -69,7 +70,7 @@ export function readSheet(bytes, division = 0) {
   return { score, midi: file.toBinary(), lookup: made.tickLookup, shift, scale, slack, hands, piano: staves.size > 0 };
 }
 
-let shown = null; // { page, el, api, cursor, at }
+let shown = null; // { page, el, api, cursor, heads, at }
 
 /**
  * Draws a read score in `el` (once: again only for another score), with a
@@ -85,7 +86,12 @@ export function showSheet(el, page, onBeat, look) {
   const cursor = document.createElement("i");
   cursor.className = "cursor";
   cursor.hidden = true;
-  el.replaceChildren(paper, cursor);
+  const heads = document.createElement("div"); // a mark on each note head sounding
+  heads.className = "heads";
+  // Light ink is tinted by darkening, dark ink by lightening (see the CSS).
+  const [r, g, b] = look.ink.match(/\d+/g).map(Number);
+  el.dataset.ink = r + g + b > 382 ? "light" : "dark";
+  el.replaceChildren(paper, cursor, heads);
   const api = new alphaTab.AlphaTabApi(paper, settings(look));
   // The tracks drawn: all of a score for one or two players, else the first.
   const tracks = page.score.tracks.length <= 2 ? page.score.tracks.map((t) => t.index) : [0];
@@ -97,7 +103,7 @@ export function showSheet(el, page, onBeat, look) {
     moveCursor(shown.tick);
   });
   api.renderScore(page.score, tracks);
-  shown = { page, el, api, cursor, look: look.ink + look.muted, tracks: new Set(tracks), at: null, row: null, tick: null };
+  shown = { page, el, api, cursor, heads, look: look.ink + look.muted, tracks: new Set(tracks), at: null, row: null, tick: null };
 }
 
 /** Takes the drawn score away. */
@@ -108,12 +114,19 @@ export function hideSheet() {
 }
 
 // The panel is one line of music high and shows only that line: the one
-// being played (the first before the music starts).
+// being played (the first before the music starts). alphaTab draws each
+// line in an element of its own: the others are hidden, so nothing of the
+// lines above and below (a slur, a stem) shows at the edges.
 function showRow(row) {
   if (!row || (shown.row && shown.row.y === row.y && shown.row.h === row.h)) return;
   shown.row = row;
-  shown.el.style.height = `${Math.ceil(row.h) + 12}px`; // a little air above and below
-  shown.el.scrollTo({ top: row.y - 6, behavior: "smooth" });
+  const lines = [...(shown.el.querySelector(".at-surface")?.children ?? [])];
+  const mid = row.y + row.h / 2;
+  const mine = lines.find((l) => l.offsetTop <= mid && mid < l.offsetTop + l.offsetHeight);
+  for (const l of lines) l.style.visibility = l === mine ? "" : "hidden";
+  const top = mine ? mine.offsetTop : row.y;
+  shown.el.style.height = `${Math.ceil(mine ? mine.offsetHeight : row.h)}px`;
+  shown.el.scrollTo({ top });
 }
 
 /**
@@ -128,8 +141,20 @@ export function moveCursor(tick) {
   const beat = found?.beat ?? null;
   if (beat === shown.at) return;
   const bounds = beat && shown.api.boundsLookup?.findBeat(beat);
-  if (!bounds) return void (shown.cursor.hidden = true);
+  if (!bounds) {
+    shown.heads.replaceChildren();
+    return void (shown.cursor.hidden = true);
+  }
   shown.at = beat;
+  // The note heads sounding now, on every staff.
+  const beats = found.beatLookup?.highlightedBeats?.map((h) => h.beat) ?? [beat];
+  shown.heads.replaceChildren(
+    ...beats.flatMap((b) => (b === beat ? bounds : shown.api.boundsLookup.findBeat(b))?.notes ?? []).map(({ noteHeadBounds: n }) => {
+      const mark = document.createElement("i");
+      mark.style.cssText = `left:${n.x - 3}px;top:${n.y - 3}px;width:${n.w + 6}px;height:${n.h + 6}px`;
+      return mark;
+    }),
+  );
   const line = bounds.barBounds.masterBarBounds.visualBounds;
   const { cursor } = shown;
   cursor.hidden = false;

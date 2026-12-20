@@ -157,7 +157,6 @@ const st = {
   cents: 0,
   loop: { a: null, b: null, on: false },
   marks: [],
-  loops: [], // the song's saved loops: { name, a, b }, by start
   view: { start: 0, pps: 50 },
   follow: true,
   volume: store.get("volume", 100),
@@ -394,8 +393,8 @@ async function companion(raw, name) {
 }
 // Whether the notes say which hand plays them: two tracks, or two staves.
 const knowsHands = (notes) => handsFromTracks(notes) || (notes.length > 0 && notes.every((n) => n.hand));
-async function openFile(file) {
-  if (!file) return;
+const openFile = (file) => file && busy(`Opening ${file.name}\u2026`, () => readFile(file));
+async function readFile(file) {
   // A MIDI file is a score for the recording that is open, or with none
   // (the demo, or another MIDI file) the song itself.
   const start = new Uint8Array(await file.slice(0, 16).arrayBuffer());
@@ -447,6 +446,21 @@ async function openFile(file) {
   opened();
 }
 
+// A clear notice over the views while work that takes a moment is done.
+let busyNow = 0;
+async function busy(text, work) {
+  const el = $("busy");
+  el.lastChild.textContent = text;
+  el.classList.remove("hidden");
+  busyNow++;
+  await new Promise((done) => setTimeout(done, 30)); // the notice shows before the work
+  try {
+    return await work();
+  } finally {
+    if (!--busyNow) el.classList.add("hidden");
+  }
+}
+
 function setStatus(name, meta) {
   $("fname").textContent = name;
   $("fname").title = meta ? `${name} · ${meta}` : name;
@@ -496,7 +510,6 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
   const saved = store.get("song:" + key, {});
   st.marks = Array.isArray(saved.marks) ? saved.marks.filter((m) => m.t <= st.duration) : [];
   st.loop = saved.loop ?? { a: null, b: null, on: false };
-  st.loops = Array.isArray(saved.loops) ? saved.loops.filter((l) => l.b <= st.duration + 0.5) : [];
   st.rate = saved.rate ?? 1;
   st.bpmMine = saved.bpm > 0; // the tempo is one the user set for this song
   if (st.bpmMine) st.metro.bpm = saved.bpm;
@@ -517,7 +530,7 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
 
 function saveSong() {
   if (!st.key) return;
-  store.set("song:" + st.key, { name: st.name, hash: st.hash, marks: st.marks, loop: st.loop, loops: st.loops, bpm: st.bpmMine ? st.metro.bpm : undefined, rate: st.rate, semis: st.semis, cents: st.cents });
+  store.set("song:" + st.key, { name: st.name, hash: st.hash, marks: st.marks, loop: st.loop, bpm: st.bpmMine ? st.metro.bpm : undefined, rate: st.rate, semis: st.semis, cents: st.cents });
 }
 
 // Notes as sound, each a soft piano-like tone (three harmonics, a quick
@@ -876,6 +889,9 @@ function fitRoll() {
 const HAND = { L: "left", R: "right" };
 
 // A key being played takes its hand's colour, the same as its notes; the hovered key is grey.
+// How long before a key is struck again it goes dark, in the song's time:
+// a moment at any speed, so a repeated note is seen as two.
+const restrike = () => 0.07 * st.rate;
 const keyLight = (k, sounding) => (sounding.has(k) ? colors[sounding.get(k)] : k === hoverKey ? colors["hover-key"] : null);
 
 // The vertical piano roll: its notes' layer, then the play head and the
@@ -900,10 +916,13 @@ function drawRoll(now) {
   const sounding = new Map(); // key → the hand playing it now, of the notes in view
   const t0 = tAt(KEYS_W);
   const t1 = tAt(w);
-  findNote(now, now, (n) => {
+  const again = new Set(); // keys struck again in a moment: they let go first
+  findNote(now, now + restrike(), (n) => {
     const pitch = n.pitch + shift;
+    if (n.start > now) return void again.add(Math.round(pitch));
     if (now < n.end && n.end >= t0 && n.start <= t1 && pitch >= low - 0.5 && pitch <= high + 0.5) sounding.set(Math.round(pitch), HAND[n.hand ?? "R"]);
   });
+  for (const k of again) sounding.delete(k);
   c.save();
   c.beginPath();
   c.roundRect(0, 0, KEYS_W, h, 10);
@@ -1088,10 +1107,11 @@ function drawFalling(now) {
     if (p >= low && p <= high) shown.push(n);
   });
   shown.sort((m, n) => isBlackKey(Math.round(m.pitch + shift)) - isBlackKey(Math.round(n.pitch + shift)));
+  const again = new Set(shown.filter((n) => n.start > now && n.start <= now + restrike()).map((n) => Math.round(n.pitch + shift)));
   for (const n of shown) {
     const k = Math.round(n.pitch + shift);
     const name = HAND[n.hand ?? "R"];
-    if (n.start <= now) sounding.set(k, name);
+    if (n.start <= now && !again.has(k)) sounding.set(k, name);
     const r = box(k);
     const x = r.x + 1;
     const nw = Math.max(2, r.w - 2);
@@ -1503,7 +1523,8 @@ async function setSource(source) {
 }
 // The sound for what plays: the song's own, or the notes shown as sound
 // (a placed score's, or one hand of a MIDI song's).
-async function loadSound() {
+const loadSound = () => busy(st.source === "midi" || st.midi ? "Preparing the notes' sound\u2026" : "Loading the recording\u2026", makeSound);
+async function makeSound() {
   const playing = st.playing;
   pause();
   const made = st.source === "midi" || (st.midi && st.hands !== "both");
@@ -1622,7 +1643,7 @@ function saveData() {
       const key = localStorage.key(i);
       if (!key.startsWith("learnote:song:")) continue;
       const saved = store.get(key.slice("learnote:".length), {});
-      if (!saved.marks?.length && !saved.loops?.length) continue;
+      if (!saved.marks?.length) continue;
       const id = key.slice("learnote:song:".length);
       const cut = id.lastIndexOf("|");
       songs.push({
@@ -1630,7 +1651,6 @@ function saveData() {
         size: cut < 0 ? null : +id.slice(cut + 1),
         sha256: saved.hash ?? null,
         markers: (saved.marks ?? []).map((m, n) => ({ time: +m.t.toFixed(3), label: m.label || String(n + 1) })),
-        loops: (saved.loops ?? []).map((l) => ({ name: l.name, start: +l.a.toFixed(3), end: +l.b.toFixed(3) })),
       });
     }
   } catch {
@@ -1890,19 +1910,17 @@ function moreMenu(view = "main") {
           st.roll ? `<div class="line">Roll <div><button data-roll="v" title="Keys on the left, time across" aria-pressed="${st.rollDir === "v"}">Sideways</button><button data-roll="h" title="Notes fall onto the keys" aria-pressed="${st.rollDir === "h"}">Falling</button></div></div>` : "",
           // How many notes to find: only where they are heard, not read from a file.
           st.score || st.midi ? "" : `<div class="line">Notes <div>${LEVELS.map((l) => `<button data-level="${l.id}" aria-pressed="${st.level === l.id}">${l.label}</button>`).join("")}</div></div>`,
-          loopReady() || st.loops.length || st.marks.length ? `<h3>Loops and markers</h3>` : "",
-          loopReady() && !savedLoop() ? `<button data-act="saveLoop">Save this loop</button>` : "",
-          ...st.loops.map((l, i) => `<div class="line loops"><button data-loop="${i}" aria-pressed="${l === savedLoop()}" title="Go to this loop">${text(l.name)}</button><div><button data-unloop="${i}">Delete</button></div></div>`),
+          loopReady() || st.marks.length ? `<h3>Loop and markers</h3>` : "",
           loopReady() ? `<button data-act="clearLoop">Clear the loop</button>` : "",
           st.marks.length ? `<button data-act="clearMarks">Clear the markers</button>` : "",
           `<h3>Save</h3>`,
           st.notes.length ? `<button data-act="midi">Notes, as MIDI</button>` : "",
           page()?.xml ? `<button data-act="xml">Sheet, as MusicXML</button>` : "",
-          `<button data-act="saveData">Markers, loops and settings</button>`,
+          `<button data-act="saveData">Markers and settings</button>`,
           `<hr><button data-act="keys">Keyboard shortcuts</button>`,
           installer ? `<button data-act="install">Install as an app</button>` : "",
         ].join("");
-  openPop($("more"), html, (d) => {
+  openPop($("brand"), html, (d) => {
     if (d.back !== undefined) return (capturing = null), moreMenu();
     if (d.act === "keys") return moreMenu("keys");
     if (d.bind) return (capturing = capturing === d.bind ? null : d.bind), moreMenu("keys");
@@ -1918,9 +1936,6 @@ function moreMenu(view = "main") {
     if (d.act === "xml") return closePop(), saveFile(`${(st.score?.name ?? st.name).replace(/\.[^.]+$/, "")}.musicxml`, new TextEncoder().encode(page().xml), "application/vnd.recordare.musicxml+xml");
     if (d.act === "saveData") return closePop(), saveData();
     if (d.act === "clearLoop") (st.loop = { a: null, b: null, on: false }), retune();
-    if (d.act === "saveLoop") saveLoop();
-    if (d.loop) return closePop(), openLoop(st.loops[+d.loop]);
-    if (d.unloop) st.loops.splice(+d.unloop, 1), saveSong();
     if (d.act === "clearMarks") (st.marks = []), saveSong(), draw();
     if (d.act === "install") return closePop(), installer();
     setTimeout(() => moreMenu(view)); // stays open, showing the change
@@ -1941,26 +1956,6 @@ function barNear(t, after = -Infinity) {
   let gap = Infinity;
   for (const bar of st.bars) if (bar > after && Math.abs(bar - t) < gap) [best, gap] = [bar, Math.abs(bar - t)];
   return best;
-}
-// The song's saved loops: the loop as it is, kept under a name to come back to.
-const savedLoop = () => st.loops.find((l) => l.a === st.loop.a && l.b === st.loop.b);
-function saveLoop() {
-  if (!loopReady() || savedLoop()) return;
-  const { a, b } = st.loop;
-  const bar = (t) => st.bars.indexOf(t) + 1;
-  const usual = bar(a) && bar(b) ? (bar(b) - bar(a) > 1 ? `Bars ${bar(a)} to ${bar(b) - 1}` : `Bar ${bar(a)}`) : `${fmt(a)} to ${fmt(b)}`;
-  const name = prompt("A name for this loop", usual);
-  if (name === null) return;
-  st.loops.push({ name: name.trim() || usual, a, b });
-  st.loops.sort((x, y) => x.a - y.a);
-  saveSong();
-}
-function openLoop(loop) {
-  if (!loop) return;
-  st.loop = { a: loop.a, b: loop.b, on: true };
-  retune();
-  seek(loop.a);
-  fitLoop();
 }
 // The loop moved along: by a bar where the song has bars, else by its length.
 function moveLoop(way) {
@@ -2117,7 +2112,7 @@ on("zoomOut", () => zoom(1 / 1.6));
 on("addMark", () => toggleMark());
 on("fitSong", fitSong);
 on("fitLoop", fitLoop);
-on("more", () => moreMenu());
+on("brand", () => moreMenu());
 $("volume").value = st.volume;
 function setVolume(v) {
   st.volume = clamp(Math.round(v), 0, 150);
@@ -2189,7 +2184,7 @@ $("meters").innerHTML = METERS.map((b) => `<button data-beats="${b}">${meterName
 readColors();
 render();
 renderPlay();
-demoSong();
+busy("Loading\u2026", demoSong);
 
 // Inside Claude: MIDI through the downloads capability, and installing as
 // a desktop app. Elsewhere: a plain download, and a PWA's offline cache.

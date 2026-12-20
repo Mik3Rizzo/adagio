@@ -55,9 +55,11 @@ input[type=range]::-moz-range-thumb{box-sizing:border-box;width:var(--t);height:
 
 <style>
 header{display:flex;align-items:center;gap:8px 16px;padding:10px var(--gap) 0 14px}
-.brand{flex:1 1 0;display:flex;align-items:center;gap:8px;font-weight:800;font-size:19px;letter-spacing:-.02em}
-.brand svg{width:26px;height:26px;flex:none}
-.brand b{color:var(--accent)}
+@font-face{font-family:"Libre Bodoni";font-style:italic;font-weight:500;font-display:swap;src:url(vendor/LibreBodoni-Italic.woff2) format("woff2")}
+.brand{flex:1 1 0;display:flex}
+#brand{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 10px;margin-left:-10px;border-radius:12px;font:italic 500 23px/1 "Libre Bodoni",Georgia,serif}
+#brand .chev{width:16px;height:16px;color:var(--muted)}
+#brand>svg:first-child{width:26px;height:26px;flex:none}
 #open{flex:0 1 420px;height:44px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--dock);border-radius:12px;text-align:left}
 #open:hover{background:var(--strip)}
 #open .i,#open small{color:var(--muted)}
@@ -95,7 +97,7 @@ header{display:flex;align-items:center;gap:8px 16px;padding:10px var(--gap) 0 14
 @media(max-width:820px){.brand span,.vol input,#open small{display:none}.brand,.hright{flex:none}#open{flex:1}}
 </style>
 <header>
-  <div class="brand"><svg viewBox="2.4 5 24 20" aria-hidden="true"><path fill-rule="evenodd" d="M18.36 12.23A7.4 5.6-22 1 0 4.64 17.77 7.4 5.6-22 1 0 18.36 12.23ZM15.76 11.68A5.4 2.5-38 1 0 7.24 18.32 5.4 2.5-38 1 0 15.76 11.68Z" fill="currentColor"/><path d="M17.4 13.9V19.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="22.6" cy="13.6" r="1.9" fill="var(--accent)"/><circle cx="22.6" cy="19.8" r="1.9" fill="var(--accent)"/></svg><span>ada<b>gio</b></span></div>
+  <div class="brand"><button id="brand" title="Menu" aria-label="Menu" aria-haspopup="true"><svg viewBox="2.4 5 24 20" aria-hidden="true"><path fill-rule="evenodd" d="M18.36 12.23A7.4 5.6-22 1 0 4.64 17.77 7.4 5.6-22 1 0 18.36 12.23ZM15.76 11.68A5.4 2.5-38 1 0 7.24 18.32 5.4 2.5-38 1 0 15.76 11.68Z" fill="currentColor"/><path d="M17.4 13.9V19.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="22.6" cy="13.6" r="1.9" fill="var(--accent)"/><circle cx="22.6" cy="19.8" r="1.9" fill="var(--accent)"/></svg><span>adagio</span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button></div>
   <button id="open" data-key="open" title="Open a song"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span id="fname" class="song">No song</span><small>Open</small></button>
   <div class="modes">
   <button id="addMidi" class="hidden" title="Add this song's MIDI file or score (MusicXML, Guitar Pro): its notes are shown in place of the notes found, and can be played; a score is also shown as sheet music"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>MIDI</button>
@@ -109,7 +111,6 @@ header{display:flex;align-items:center;gap:8px 16px;padding:10px var(--gap) 0 14
       <button id="mute" title="Mute" aria-pressed="false" aria-label="Mute"><svg class="i" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="snd" d="M17 9a4 4 0 0 1 0 6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
       <input id="volume" type="range" min="0" max="150" value="100" aria-label="Volume">
     </div>
-    <button id="more" title="More options" aria-label="More options" aria-haspopup="true"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button>
   </div>
   <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.aac,.webm,video/mp4,.mid,.midi,.musicxml,.mxl,.xml,.gp,.gp3,.gp4,.gp5,.gpx" hidden>
 </header>
@@ -121,6 +122,11 @@ main{--wave:clamp(92px,19vh,156px);flex:1;display:flex;flex-direction:column;gap
 main:has(#roll.hidden):has(#sheet.hidden) #wave{flex:1}
 /* The sheet music, a card like the roll, in the app's colours, above it; its cursor is on the notes playing. */
 #sheet{flex:none;height:170px;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;position:relative;background:var(--roll);border-radius:12px;cursor:pointer}
+#busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.35);font-weight:600;max-width:80%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#busy i{flex:none;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#sheet .heads i{position:absolute;z-index:2;border-radius:50%;background:var(--accent);mix-blend-mode:multiply;box-shadow:0 0 0 2px var(--roll),0 0 0 4px var(--accent);pointer-events:none}
+#sheet[data-ink=dark] .heads i{mix-blend-mode:screen}
 #sheet .cursor{position:absolute;left:0;top:0;width:14px;margin-left:-4px;border-radius:5px;background:var(--accent);opacity:.3;pointer-events:none;transition:transform .08s linear}
 #roll{flex:1;min-height:100px;display:block;width:100%;border-radius:12px;touch-action:none}
 #over{height:34px;display:block;width:100%;border-radius:10px;touch-action:none;cursor:grab}
@@ -157,6 +163,7 @@ main:has(#wave.hidden) .zoom{display:none}
   </div>
   <div id="drop" class="drop hidden">Drop a song to open it</div>
   <div id="tip" class="tip hidden"></div>
+  <div id="busy" class="hidden" role="status" aria-live="polite"><i></i><span></span></div>
 </main>
 
 <style>
@@ -354,7 +361,6 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 .pop .line div{display:flex;gap:2px;padding:3px;background:var(--inset);border-radius:calc(var(--ctl-s)/2 + 3px)}
 .pop .line button{width:auto;min-width:0;min-height:var(--ctl-s);padding:0 12px;border-radius:calc(var(--ctl-s)/2);font-size:var(--fs-s);font-weight:600}
 .pop .line button:not([aria-pressed=true]):hover{background:var(--strip)}
-.pop .line.loops{padding-left:4px}.pop .line.loops>button{flex:1;min-width:0;justify-content:flex-start;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.pop .line.loops>button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 .pop .line.stack{flex-wrap:wrap;row-gap:6px}.pop .line.stack div{flex:1 0 100%}.pop .line.stack button{flex:1}
 /* On or off: a row with a switch at its end. */
 .pop .sw i{flex:none;width:30px;height:18px;border-radius:9px;background:var(--inset);position:relative}
