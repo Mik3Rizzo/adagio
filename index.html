@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111418" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg?v=4" type="image/svg+xml">
+<link rel="icon" href="icon.svg?v=5" type="image/svg+xml">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#f3f4f6,#0d1013);--panel:light-dark(#ffffff,#171b20);--panel2:light-dark(#f2f4f7,#20252c);--line:light-dark(#e1e5ea,#2b313a);
@@ -18,7 +18,7 @@
 /* Colour roles. Blue (accent): the player and you, so pressed controls, the played part, the loop.
    Teal (accent2): the right hand only. Coral (accent3): the left hand only.
    Neutral greys: reference points, so the play head, the waveform, the ruler and the markers.
-   The logo is a fermata, the sign for holding a note longer: a teal arc over a blue note head. */
+   The logo is a lowercase a drawn as a half note, the long slow note, followed by the two dots of a repeat sign. */
 --accent2:light-dark(#0d9488,#2dd4bf);--accent3:light-dark(#e0533f,#ff8a7a);--right:var(--accent2);--left:var(--accent3);
 --hover-key:light-dark(#d9dde3,#c7ccd4);
 /* The dock: its segments, the darker wells inside them, the strip that opens a segment. */
@@ -95,7 +95,7 @@ header{display:flex;align-items:center;gap:8px 16px;padding:10px var(--gap) 0 14
 @media(max-width:820px){.brand span,.vol input,#open small{display:none}.brand,.hright{flex:none}#open{flex:1}}
 </style>
 <header>
-  <div class="brand"><svg viewBox="4 6 24 20" aria-hidden="true"><path d="M6.5 19a9.5 9.5 0 0 1 19 0" fill="none" stroke="var(--accent2)" stroke-width="3.2" stroke-linecap="round"/><ellipse cx="16" cy="19.4" rx="5" ry="4" transform="rotate(-20 16 19.4)" fill="var(--accent)"/></svg><span>ada<b>gio</b></span></div>
+  <div class="brand"><svg viewBox="2.4 5 24 20" aria-hidden="true"><path fill-rule="evenodd" d="M18.36 12.23A7.4 5.6-22 1 0 4.64 17.77 7.4 5.6-22 1 0 18.36 12.23ZM15.76 11.68A5.4 2.5-38 1 0 7.24 18.32 5.4 2.5-38 1 0 15.76 11.68Z" fill="currentColor"/><path d="M17.4 13.9V19.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="22.6" cy="13.6" r="1.9" fill="var(--accent)"/><circle cx="22.6" cy="19.8" r="1.9" fill="var(--accent)"/></svg><span>ada<b>gio</b></span></div>
   <button id="open" data-key="open" title="Open a song"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span id="fname" class="song">No song</span><small>Open</small></button>
   <div class="modes">
   <button id="addMidi" class="hidden" title="Add this song's MIDI file or score (MusicXML, Guitar Pro): its notes are shown in place of the notes found, and can be played; a score is also shown as sheet music"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>MIDI</button>

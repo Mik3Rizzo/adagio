@@ -195,8 +195,9 @@ and these notes in `docs/`. Files named below without a folder are in `src/`.
   (pressed controls, changed values, the played part, the loop); teal
   (`--accent2`) is only the right hand, coral (`--accent3`) only the left;
   neutral greys are reference points (play head, waveform, ruler, markers).
-  The logo is a fermata, the sign for holding a note longer: a teal arc
-  over a blue note head; `icon.svg` repeats it on the dark theme's colours.
+  The logo is a lowercase a drawn as a half note, the long slow note,
+  followed by the two dots of a repeat sign; `icon.svg` repeats it on the
+  dark theme's colours.
 - The whole-song strip, right under the waveform, shows the view's frame
   and the loop, not the play head.
 - The waveform is a strip (about 19 % of the window's height, 92 to 156
