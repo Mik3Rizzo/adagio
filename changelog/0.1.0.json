@@ -1,0 +1,59 @@
+{
+  "date": "2026-12-20",
+  "changes": {
+    "add": [
+      {
+        "area": "Player",
+        "text": "Open a recording and slow it down from 5 to 200 % without changing its pitch"
+      },
+      {
+        "area": "Player",
+        "text": "Change the key by semitones and cents"
+      },
+      {
+        "area": "Loop",
+        "text": "Loop a passage between A and B, snapping to bars when the song has them"
+      },
+      {
+        "area": "Markers",
+        "text": "Drop markers on the song and jump between them"
+      },
+      {
+        "area": "Piano Roll",
+        "text": "See the song's notes, found automatically in the recording, sideways or falling onto the keys"
+      },
+      {
+        "area": "Hands",
+        "text": "Practise one hand at a time, with the other hand hidden and muted"
+      },
+      {
+        "area": "Companion Files",
+        "text": "Add a MIDI, MusicXML or Guitar Pro file for exact notes, lined up with the recording"
+      },
+      {
+        "area": "Companion Files",
+        "text": "Open a companion file on its own and play it without a recording"
+      },
+      {
+        "area": "Sheet Music",
+        "text": "Follow the sheet music or tablature, with the notes being played highlighted"
+      },
+      {
+        "area": "Metronome",
+        "text": "Keep time at the song's own tempo, with tap tempo and follow speed"
+      },
+      {
+        "area": "Export",
+        "text": "Save the notes as MIDI, the sheet as MusicXML, and your markers and settings"
+      },
+      {
+        "area": "Shortcuts",
+        "text": "Keyboard shortcuts for every control, editable from the menu"
+      },
+      {
+        "area": "App",
+        "text": "Install it as an app and use it offline; songs, loop and markers are remembered"
+      }
+    ]
+  }
+}

@@ -7,6 +7,7 @@ import { assignHands } from "./hands.js";
 import { handsFromTracks, isMidi, readMidi } from "./score.js";
 import { engrave } from "./engrave.js";
 
+const VERSION = "0.1.0"; // the release: its notes are changelog/<version>.json
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
@@ -1919,6 +1920,7 @@ function moreMenu(view = "main") {
           `<button data-act="saveData">Markers and settings</button>`,
           `<hr><button data-act="keys">Keyboard shortcuts</button>`,
           installer ? `<button data-act="install">Install as an app</button>` : "",
+          `<p class="ver">Adagio ${VERSION}</p>`,
         ].join("");
   openPop($("brand"), html, (d) => {
     if (d.back !== undefined) return (capturing = null), moreMenu();

@@ -1,7 +1,7 @@
 // Adagio's offline cache: every file of the app, kept after the first
 // visit; the network is asked first (past the browser's own cache, which
 // would keep a file it thinks is fresh), so a new version shows at once.
-const CACHE = "adagio-v35";
+const CACHE = "adagio-v36";
 const FILES = ["./", "index.html", "src/app.js", "src/notes.js", "src/notes-worker.js", "src/hands.js", "src/score.js", "src/sheet.js", "src/engrave.js", "icon.svg", "manifest.webmanifest",
   "vendor/signalsmith-stretch.mjs", "vendor/ort.wasm.bundle.min.mjs", "vendor/basic-pitch-model.mjs", "vendor/LibreBodoni-Italic.woff2"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" }))))));
