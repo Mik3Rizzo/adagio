@@ -50,6 +50,8 @@ Copyright (C) 2026 [Michele Rizzo](https://github.com/Mik3Rizzo). Free software 
 [GNU AGPL 3.0](LICENSE): use it, change it and share it, as long as your
 version stays open under the same licence.
 
+If Adagio helps you practise, you can [buy me a coffee on Ko-fi](https://ko-fi.com/michelerizzo).
+
 Adagio stands on these open source projects, each under its own licence:
 
 - [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) (MIT): speed and pitch
