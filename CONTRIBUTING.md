@@ -2,9 +2,10 @@
 
 ## Run it
 
-There is nothing to install or build. Serve the folder and open http://localhost:8000:
+There is nothing to install or build. Serve the folder and open http://localhost:8000, or deploy it as it is to any static host:
 
-```
+```sh
+git clone https://github.com/Mik3Rizzo/adagio && cd adagio
 python -m http.server 8000
 ```
 

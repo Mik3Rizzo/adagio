@@ -6,27 +6,20 @@
 
 <p align="center">
   <a href="https://ADAGIO-URL-HERE"><img src="https://img.shields.io/badge/Open_Adagio-3b63e6?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjIuNCAzIDI0IDI0Ij48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0xOC4zNiAxMi4yM0E3LjQgNS42LTIyIDEgMCA0LjY0IDE3Ljc3IDcuNCA1LjYtMjIgMSAwIDE4LjM2IDEyLjIzWk0xNS43NiAxMS42OEE1LjQgMi41LTM4IDEgMCA3LjI0IDE4LjMyIDUuNCAyLjUtMzggMSAwIDE1Ljc2IDExLjY4WiIgZmlsbD0iI2ZmZiIvPjxwYXRoIGQ9Ik0xNy40IDEzLjlWMTkuNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8%2BPGNpcmNsZSBjeD0iMjIuNiIgY3k9IjEzLjYiIHI9IjEuOSIgZmlsbD0iI2ZmZiIvPjxjaXJjbGUgY3g9IjIyLjYiIGN5PSIxOS44IiByPSIxLjkiIGZpbGw9IiNmZmYiLz48L3N2Zz4%3D" alt="Open Adagio"></a>
-</p>
-
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL_3.0-2b313a?style=flat-square" alt="Licence: GNU AGPL 3.0"></a>
-  <a href="https://ko-fi.com/michelerizzo"><img src="https://img.shields.io/badge/Ko--fi-buy_me_a_coffee-6f95ff?style=flat-square" alt="Buy me a coffee on Ko-fi"></a>
+  <a href="https://ko-fi.com/michelerizzo"><img src="https://img.shields.io/badge/Ko--fi-2b313a?style=for-the-badge&logo=kofi&logoColor=white" alt="Buy me a coffee on Ko-fi"></a>
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/Contribute-2b313a?style=for-the-badge&logo=github&logoColor=white" alt="Contribute: run and develop Adagio"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/AGPL_3.0-2b313a?style=for-the-badge&logo=gnu&logoColor=white" alt="Licence: GNU AGPL 3.0"></a>
+  <a href="changelog/0.1.0.json"><img src="https://img.shields.io/badge/v0.1.0-2b313a?style=for-the-badge" alt="Version 0.1.0: what is new"></a>
 </p>
 
 ## What it does
 
-<table>
-<tr>
-<td width="33%" valign="top"><b>Slow down</b><br>a recording without changing its pitch.</td>
-<td width="33%" valign="top"><b>Loop</b><br>the hard bar.</td>
-<td width="33%" valign="top"><b>Follow the sheet music</b><br>with a cursor on the note being played.</td>
-</tr>
-<tr>
-<td width="33%" valign="top"><b>See the notes</b><br>on a piano roll, one hand at a time if you like.</td>
-<td width="33%" valign="top"><b>Change the key</b><br>to suit your voice or tuning.</td>
-<td width="33%" valign="top"><b>Keep time</b><br>with a metronome at the song's own tempo.</td>
-</tr>
-</table>
+- **Slow down** a recording without changing its pitch.
+- **Loop** the hard bar.
+- **Follow the sheet music**, with a cursor on the note being played.
+- **See the notes** on a piano roll, one hand at a time if you like.
+- **Change the key** to suit your voice or tuning.
+- **Keep time** with a metronome at the song's own tempo.
 
 Your songs, loop and markers are remembered, and it works offline.
 
@@ -43,17 +36,6 @@ with the recording.
 | **Guitar Pro** | sheet music and tablature |
 
 > No recording? Open a companion on its own and Adagio plays it.
-
-## Run it yourself
-
-Nothing to build. Serve the folder, or deploy it as it is to any static host:
-
-```sh
-git clone https://github.com/Mik3Rizzo/adagio && cd adagio
-python -m http.server 8000
-```
-
-To work on it, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 
