@@ -19,7 +19,7 @@
 - **Follow the sheet music**, with a cursor on the note being played.
 - **See the notes** on a piano roll, one hand at a time if you like.
 - **Change the key** to suit your voice or tuning.
-- **Play along** on a MIDI keyboard: your keys show beside the song's, with a grand piano sound.
+- **Play along** on a MIDI keyboard, with a grand piano sound.
 - **Keep time** with a metronome at the song's own tempo.
 
 Your songs, loop and markers are remembered, and it works offline.

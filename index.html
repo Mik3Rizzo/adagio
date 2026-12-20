@@ -56,37 +56,39 @@ input[type=range]::-moz-range-thumb{box-sizing:border-box;width:var(--t);height:
 <style>
 header{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,540px) minmax(max-content,1fr);align-items:center;gap:8px 16px;padding:10px var(--gap) 0 14px}
 @font-face{font-family:"Libre Bodoni";font-style:italic;font-weight:500;font-display:swap;src:url(vendor/LibreBodoni-Italic.woff2) format("woff2")}
-.brand{flex:1 0 auto;display:flex}
+.brand{flex:1 0 auto;display:flex;user-select:none;-webkit-user-select:none}
 #brand{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 10px;margin-left:-10px;border-radius:12px;font:italic 500 23px/1 "Libre Bodoni",Georgia,serif}
 #brand .chev{width:16px;height:16px;color:var(--muted);transition:transform .12s}
 #brand[aria-expanded=true] .chev{transform:rotate(180deg)}
 #brand>svg:first-child{width:26px;height:26px;flex:none}
 .song{flex:0 1 auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
 .kind{flex:none;padding:2px 6px;border-radius:5px;background:var(--line);color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.06em}
-.kind:empty{display:none}
+.kind{display:inline-flex;align-items:center;gap:2px}
+#songChip:has(#fkind:empty){display:none}
+.kind button{min-width:0;min-height:0;width:16px;height:16px;margin-right:-3px;padding:0;display:grid;place-items:center;border-radius:50%;color:inherit}
+.kind button:hover{background:var(--muted);color:var(--panel)}
+.kind .i{width:11px;height:11px;stroke-width:3}
+#chipPlus{color:var(--muted);font-size:var(--fs-s);font-weight:600}
 .hright{flex:1 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:8px}
 /* The song's box: its name (a click opens another), its companion file or the way to add one, and Open. */
 .songbox{flex:0 1 540px;min-width:0;height:44px;display:flex;align-items:center;gap:6px;padding:0 6px;background:var(--dock);border-radius:12px}
-#open{flex:1;min-width:0;height:34px;display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:8px;text-align:left}
+#open{flex:0 1 auto;min-width:0;height:34px;display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:8px;text-align:left}
 #open .i{color:var(--muted)}
 #open:hover{background:var(--strip)}
-#midi::before,#addMidi::before,#addSong::before{content:"";align-self:stretch;margin:6px 8px 6px 0;border-left:1px solid var(--line)}
-#addMidi,#addSong,#midi{flex:none;display:flex;align-items:center;gap:4px;height:32px;padding:0 10px 0 6px;border-radius:8px;font-size:var(--fs-s);font-weight:600}
-#addMidi,#addSong{padding:0 8px 0 0;gap:2px;color:var(--muted);font-weight:400}
-#addMidi:hover,#addSong:hover{color:var(--ink)}
-#midi{padding:0;gap:6px;font-weight:400;color:var(--muted)}
-#addMidi .i,#addSong .i,#dropMidi .i{width:14px;height:14px}
+/* Adding the other file: a chip like the ones of the files open, dashed while empty. */
+#addMidi,#addSong{flex:none;min-width:0;min-height:0;height:auto;display:inline-flex;align-items:center;gap:2px;padding:1px 6px 1px 4px;border:1px dashed var(--muted);border-radius:5px;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+#addMidi:hover,#addSong:hover{border-style:solid;border-color:var(--accent);color:var(--accent)}
+#addMidi .i,#addSong .i{width:11px;height:11px;stroke-width:3}
 /* What plays, beside the volume: a choice once the song has a recording and a companion. */
 #source{display:flex;flex:none;gap:2px;padding:3px;background:var(--inset);border-radius:calc(var(--ctl-s)/2 + 3px)}
 #source button{min-width:0;min-height:var(--ctl-s);padding:0 12px;border-radius:calc(var(--ctl-s)/2);font-size:var(--fs-s);font-weight:600}
 #source button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
-#midiName{display:none} /* the badge says it: the name is the song's again */
-#dropMidi{min-width:0;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;color:var(--muted)}
 #notesState{color:var(--muted);font-size:var(--fs-s);white-space:nowrap;display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
 #notesState .bar{width:56px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 #notesState .bar i{display:block;height:100%;background:var(--accent)}
 @media(max-width:900px){#notesState .bar{display:none}}
 .vol{display:flex;align-items:center}
+.pop .mixrow{gap:16px}.pop .mixrow input{width:130px;--track:linear-gradient(90deg,var(--accent) calc(var(--t)/2 + (100% - var(--t))*var(--hi)),var(--line) 0)}
 /* Muted: a crossed speaker and a greyed slider, not a button that looks switched on. */
 #mute .off,#mute[aria-pressed=true] .snd{display:none}
 #mute[aria-pressed=true] .off{display:inline}
@@ -101,10 +103,12 @@ header{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,540px
 <header>
   <div class="brand"><button id="brand" title="Menu" aria-label="Menu" aria-haspopup="true"><svg viewBox="2.4 5 24 20" aria-hidden="true"><path fill-rule="evenodd" d="M18.36 12.23A7.4 5.6-22 1 0 4.64 17.77 7.4 5.6-22 1 0 18.36 12.23ZM15.76 11.68A5.4 2.5-38 1 0 7.24 18.32 5.4 2.5-38 1 0 15.76 11.68Z" fill="currentColor"/><path d="M17.4 13.9V19.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="22.6" cy="13.6" r="1.9" fill="var(--accent)"/><circle cx="22.6" cy="19.8" r="1.9" fill="var(--accent)"/></svg><span>adagio</span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button></div>
   <div class="songbox">
-    <button id="open" data-key="open" title="Open a song"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span id="fname" class="song">No song</span><span id="fkind" class="kind"></span></button>
+    <button id="open" data-key="open" title="Open a song"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span id="fname" class="song">No song</span></button>
+    <span id="songChip" class="kind"><span id="fkind"></span><button id="dropSong" class="hidden" aria-label="Remove the recording" title="Remove the recording: its companion file stays, as the song"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>
+    <span id="chipPlus" class="hidden" aria-hidden="true">+</span>
+    <span id="midi" class="kind hidden"><span id="midiKind"></span><button id="dropMidi" aria-label="Remove the companion file" title="Remove the companion file"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>
     <button id="addMidi" class="hidden" title="Add a companion file of this song, a MIDI file or a score (MusicXML, Guitar Pro): its notes are shown in place of the notes found, and can be played; a score is also shown as sheet music"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Companion</button>
     <button id="addSong" class="hidden" title="Add a recording of this song: these notes are lined up with it, and you can play either"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Song</button>
-    <div id="midi" class="hidden"><span id="midiName"></span><span id="midiKind" class="kind"></span><button id="dropMidi" aria-label="Remove the companion file" title="Remove the companion file"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   </div>
   <div class="hright">
     <span id="notesState"></span>
@@ -112,6 +116,7 @@ header{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,540px
     <div class="vol">
       <button id="mute" title="Mute" aria-pressed="false" aria-label="Mute"><svg class="i" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="snd" d="M17 9a4 4 0 0 1 0 6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
       <input id="volume" type="range" min="0" max="150" value="100" aria-label="Volume">
+      <button id="mix" title="The volume of each part" aria-label="The volume of each part" aria-haspopup="true"><svg class="i" viewBox="0 0 24 24"><path d="M6 4v6M6 14v6M12 4v2M12 10v10M18 4v10M18 18v2M4 12h4M10 8h4M16 16h4"/></svg></button>
     </div>
   </div>
   <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.aac,.webm,video/mp4,.mid,.midi,.musicxml,.mxl,.xml,.gp,.gp3,.gp4,.gp5,.gpx" hidden>
@@ -122,13 +127,11 @@ header{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,540px
 main{--wave:clamp(92px,19vh,156px);flex:1;display:flex;flex-direction:column;gap:8px;margin:8px var(--gap) 0;min-height:0;position:relative}
 #wave{flex:0 0 var(--wave);min-height:0;display:block;width:100%;border-radius:12px;touch-action:none;cursor:text}
 main:has(#roll.hidden):has(#sheet.hidden) #wave{flex:1}
-/* The sheet music, a card like the roll, in the app's colours, above it; its cursor is on the notes playing. */
+/* The sheet music, a card like the roll, in the app's colours, above it; the notes playing take their hand's colour. */
 #sheet{flex:none;height:170px;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;position:relative;background:var(--roll);border-radius:12px;cursor:pointer}
 #busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.35);font-weight:600;max-width:80%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #busy i{flex:none;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-#sheet .cursor::before{content:"";position:absolute;left:50%;top:-4px;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:var(--accent)}
-#sheet .cursor{position:absolute;left:0;top:0;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--accent);pointer-events:none;transition:transform .08s linear}
 #roll{flex:1;min-height:100px;display:block;width:100%;border-radius:12px;touch-action:none}
 #over{height:34px;display:block;width:100%;border-radius:10px;touch-action:none;cursor:grab}
 /* Zoom and markers: a small pill like the dock's, in the waveform's bottom right corner. */
@@ -206,7 +209,8 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 /* A changed pitch or speed shows a reset arrow by its label: a click puts it back. */
 .cap .rs{display:none;width:11px;height:11px;margin-left:4px;stroke-width:3;color:var(--accent);vertical-align:-1px}
 .changed .cap .rs{display:inline}
-.dock button.val:not(.changed){pointer-events:none}
+.dock button.cap{min-width:0;min-height:0;height:auto;padding:0;border-radius:4px;pointer-events:auto}
+.dock .val:not(.changed) button.cap{pointer-events:none}
 /* A number can be typed: a press on it puts a field over it. */
 .dock .typed{pointer-events:auto;cursor:text;border-radius:6px;padding:2px 4px;margin:-2px -4px}
 .dock .typed:hover{background:var(--strip)}
@@ -315,7 +319,7 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
           <div class="adv">
             <div class="srow"><div class="val"><span class="cap">Cents</span><span class="v num"><output id="cents">0</output><small class="u">ct</small></span></div><div class="pmv"><button id="centUp" class="pm" aria-label="Up a cent"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="centDown" class="pm" aria-label="Down a cent"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div></div>
           </div>
-          <div class="srow"><button id="semis" class="val num" title="Back to the original key"><span class="cap">Pitch<svg class="i rs" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4"/></svg></span><span class="v"><span id="semiVal">0</span><small class="u">st</small></span></button><div class="pmv"><button id="semiUp" class="pm" aria-label="Up a semitone"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="semiDown" class="pm" aria-label="Down a semitone"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div></div>
+          <div class="srow"><div id="semis" class="val num"><button class="cap" id="semiReset" title="Back to the original key">Pitch<svg class="i rs" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4"/></svg></button><span class="v"><span id="semiVal">0</span><small class="u">st</small></span></div><div class="pmv"><button id="semiUp" class="pm" aria-label="Up a semitone"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="semiDown" class="pm" aria-label="Down a semitone"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div></div>
         </div>
         <button id="pitchMore" class="xp" aria-expanded="false" aria-label="More pitch settings" title="Fine tuning"><svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
       </div>
@@ -328,7 +332,7 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
             <div class="arow"><span class="cap">Beats</span><div class="inset" id="meters"></div></div>
             <div class="arow"><button id="tap" data-key="tap" class="txt" title="Tap the tempo">Tap tempo</button><button id="follow" class="txt" aria-pressed="false" title="The click follows the speed: the tempo is the song's">Follow speed</button></div>
           </div>
-          <div class="srow"><div id="bpm" class="val num"><span class="cap" id="bpmCap">Tempo</span><span class="v"><span id="bpmVal">120</span><small class="u">bpm</small></span></div><div class="pmv"><button id="bpmUp" class="pm" aria-label="Faster by 1 BPM"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="bpmDown" class="pm" aria-label="Slower by 1 BPM"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div><button id="metroOn" data-key="metro" class="ic" aria-pressed="false" title="Metronome on / off" aria-label="Metronome"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6l4 18H5zM12 15l5-8M7.5 15h9"/></svg></button></div>
+          <div class="srow"><div id="bpm" class="val num"><button class="cap" id="bpmReset" title="Back to the song's own tempo"><span id="bpmCap">Tempo</span><svg class="i rs" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4"/></svg></button><span class="v"><span id="bpmVal">120</span><small class="u">bpm</small></span></div><div class="pmv"><button id="bpmUp" class="pm" aria-label="Faster by 1 BPM"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="bpmDown" class="pm" aria-label="Slower by 1 BPM"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div><button id="metroOn" data-key="metro" class="ic" aria-pressed="false" title="Metronome on / off" aria-label="Metronome"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6l4 18H5zM12 15l5-8M7.5 15h9"/></svg></button></div>
         </div>
         <button id="metroMore" class="xp" aria-expanded="false" aria-label="More metronome settings" title="Beats, tap tempo, follow the speed"><svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
       </div>
@@ -345,7 +349,7 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
       <div class="panel">
         <button class="chip" id="speedChip" aria-expanded="false" title="Speed: show its controls"><span class="cap">Speed</span><span class="v num"><span></span><small class="u">%</small></span></button>
         <div class="body">
-          <div class="srow"><button id="speed" class="val num" title="Back to 100 %"><span class="cap">Speed<svg class="i rs" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4"/></svg></span><span class="v"><span id="speedVal">100</span><small class="u">%</small></span></button><div class="pmv"><button id="speedUp" class="pm" aria-label="Faster by 1 %"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="speedDown" class="pm" aria-label="Slower by 1 %"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div><div class="inset" id="presets"></div></div>
+          <div class="srow"><div id="speed" class="val num"><span class="cap">Speed</span><span class="v"><span id="speedVal">100</span><small class="u">%</small></span></div><div class="pmv"><button id="speedUp" class="pm" aria-label="Faster by 1 %"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="speedDown" class="pm" aria-label="Slower by 1 %"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div><div class="inset" id="presets"></div></div>
         </div>
       </div>
     </section>
@@ -357,15 +361,28 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 .pop button{display:flex;width:100%;justify-content:space-between;gap:16px;align-items:center;text-align:left}
 .pop hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .pop .ver{font-size:var(--fs-s);color:var(--muted)}
-.pop.wide{top:50%!important;left:50%!important;transform:translate(-50%,-50%);width:640px;padding:14px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45),0 12px 32px rgba(0,0,0,.3)}
-.pop.wide [data-back]{width:auto}
+.pop.wide{width:640px;padding:14px}
+.pop [data-back]{position:sticky;top:0;z-index:1;justify-content:flex-start;background:var(--panel);border-radius:0}
+.pop.wide [data-back]{top:-14px;margin:-14px -14px 6px;padding:12px 24px;width:calc(100% + 28px);border-bottom:1px solid var(--line)}
 .pop h2{margin:8px 10px 6px;font-size:17px;font-weight:700}
 .pop.wide .cols{columns:2;column-gap:20px}.pop .cols>*{break-inside:avoid}.pop .cols h3{column-span:all}
 @media(max-width:640px){.pop.wide .cols{columns:1}}
+.pop .cols p:not(.dim){position:relative;padding-left:14px}.pop .cols p:not(.dim)::before{content:"";position:absolute;left:2px;top:.62em;width:4px;height:4px;border-radius:50%;background:var(--muted)}
 .pop .sense{cursor:default;white-space:nowrap}.pop .sense span{display:flex;align-items:center;gap:10px}.pop .sense small{color:var(--muted);font-size:var(--fs-s)}
 .pop .dots{width:72px;--dot:var(--muted) 2.5px,transparent 3px;--track:radial-gradient(circle at 9px 50%,var(--dot)),radial-gradient(circle at 50% 50%,var(--dot)),radial-gradient(circle at calc(100% - 9px) 50%,var(--dot)),linear-gradient(var(--line),var(--line)) center/calc(100% - 18px) 2px no-repeat}
 .pop p{margin:6px 10px;font-size:var(--fs-s);line-height:1.45}.pop p.dim{color:var(--muted)}
 .pop a{display:block;padding:8px 10px;border-radius:8px;color:var(--accent);text-decoration:none;font-weight:600}.pop a:hover{background:var(--panel2)}
+.pop .about{padding:2px 0 6px}
+.pop .hero{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:2px 10px 12px}
+.pop .name{flex:1 0 150px}
+.pop .about h2{margin:0;font:italic 500 26px/1 "Libre Bodoni",Georgia,serif}
+.pop .about h2 small{margin-left:8px;padding:2px 7px;border-radius:99px;background:var(--line);color:var(--muted);font:600 11px/1 system-ui,sans-serif;vertical-align:4px}
+.pop .name p{margin:5px 0 0;color:var(--muted);font:italic 500 15px/1.2 "Libre Bodoni",Georgia,serif}
+.pop .about>p{margin:0 10px}.pop .about p.dim{margin-top:8px}.pop .about p.built{margin-top:2px;font-size:11px;opacity:.65}
+.pop .links{display:flex;gap:8px;margin-left:auto}
+.pop .links a svg{width:15px;height:15px}
+.pop .links a{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 13px;border-radius:99px;background:var(--line);color:var(--ink);font-size:var(--fs-s);white-space:nowrap}
+.pop .links a:first-child{background:var(--accent);color:var(--accent-ink)}.pop .links a:hover{filter:brightness(1.12)}
 .pop h3{margin:12px 10px 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
 .pop h3:first-child{margin-top:6px}
 /* One choice of several: a label and a segmented switch, like the dock's wells. */

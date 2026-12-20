@@ -162,7 +162,8 @@ const st = {
   marks: [],
   view: { start: 0, pps: 50 },
   follow: true,
-  volume: store.get("volume", 100),
+  volume: store.get("volume", 100), // of everything
+  mix: { song: 100, keys: 100, metro: 100, ...store.get("mix", {}) }, // and of each part, within it
   muted: false,
   notes: [], // the notes shown, sorted by start: `all`, or one hand's
   all: [], // every note of the song
@@ -183,7 +184,6 @@ const st = {
   rollDir: store.get("rollDir", "h") === "v" ? "v" : "h", // v: keys on the left, time across; h: keys along the bottom, notes fall
   sheet: store.get("sheet", true), // a score file's sheet music is shown, by the roll
   keysIn: store.get("keysIn", false), // a MIDI keyboard is listened to
-  keysSound: store.get("keysSound", true), // and its notes are sounded here
   wave: store.get("wave", true), // the waveform is shown (the whole-song strip always is)
   page: null, // a song made from a score file: the score read (sheet.js); a recording's is in `score`
   followPitch: store.get("followPitch", true),
@@ -204,6 +204,8 @@ async function ensureAudio() {
     const stretch = await SignalsmithStretch(ctx);
     st.out = ctx.createGain();
     st.clicks = ctx.createGain();
+    st.keysOut = ctx.createGain(); // the MIDI keyboard's notes
+    st.keysOut.connect(ctx.destination);
     stretch.connect(st.out).connect(ctx.destination);
     st.clicks.connect(ctx.destination);
     st.stretch = stretch;
@@ -227,7 +229,8 @@ async function wakeAudio() {
 }
 function idleAudio() {
   clearTimeout(sleepTimer);
-  sleepTimer = setTimeout(() => !st.playing && !st.metro.on && !played.size && st.ctx?.suspend(), 1500);
+  // (Never while a MIDI keyboard is listened to: waking up would delay its first note.)
+  sleepTimer = setTimeout(() => !st.playing && !st.metro.on && !st.keysIn && st.ctx?.suspend(), 1500);
 }
 
 async function loadIntoStretch() {
@@ -317,7 +320,11 @@ function retune() {
 }
 
 function applyVolume() {
-  if (st.out) st.out.gain.value = st.muted ? 0 : st.volume / 100;
+  if (!st.out) return;
+  const part = (name) => (st.volume / 100) * (st.mix[name] / 100);
+  st.out.gain.value = st.muted ? 0 : part("song");
+  st.keysOut.gain.value = part("keys");
+  st.clicks.gain.value = part("metro");
 }
 
 /* ---------- Opening a song ---------- */
@@ -404,6 +411,8 @@ const openFile = (file) => file && busy(`Opening ${file.name}\u2026`, () => read
 async function readFile(file) {
   const alone = wanted; // set by "+ Song": this file is that companion's recording
   wanted = null;
+  const solo = soloNext; // the recording was taken away: this companion is the song now
+  soloNext = false;
   // A MIDI file is a score for the recording that is open, or with none
   // (the demo, or another MIDI file) the song itself.
   const start = new Uint8Array(await file.slice(0, 16).arrayBuffer());
@@ -412,8 +421,8 @@ async function readFile(file) {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const { notes, bars, page, division, bpm } = await companion(bytes, file.name);
-      if (st.buffer && st.key !== "demo" && !st.midi) {
-        setScore(notes, file.name, bars, page, division);
+      if (st.buffer && st.key !== "demo" && !st.midi && !solo) {
+        setScore(notes, file.name, bars, page, division, bytes);
         if (st.hash && notes.length) kept.put("midis", st.hash, { name: file.name, bytes }); // it comes back with the song
       } else if (notes.length) {
         setStatus(file.name, "Reading…");
@@ -442,7 +451,7 @@ async function readFile(file) {
     const buffer = await decoder.decodeAudioData(data);
     await setSong(buffer, file.name, `${file.name}|${file.size}`, hash);
     if (alone) {
-      setScore(alone.notes, alone.name, alone.bars, alone.page, alone.division);
+      setScore(alone.notes, alone.name, alone.bars, alone.page, alone.division, alone.bytes);
       if (hash) kept.put("midis", hash, { name: alone.name, bytes: alone.bytes });
     }
     if (hash) {
@@ -451,7 +460,7 @@ async function readFile(file) {
       const midi = await kept.get("midis", hash);
       if (midi && st.hash === hash && !st.score) {
         const { notes, bars, page, division } = await companion(midi.bytes, midi.name);
-        if (st.hash === hash && !st.score) setScore(notes, midi.name, bars, page, division);
+        if (st.hash === hash && !st.score) setScore(notes, midi.name, bars, page, division, midi.bytes);
       }
     }
   } catch (error) {
@@ -534,6 +543,7 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
   st.marks = Array.isArray(saved.marks) ? saved.marks.filter((m) => m.t <= st.duration) : [];
   st.loop = saved.loop ?? { a: null, b: null, on: false };
   st.rate = saved.rate ?? 1;
+  st.bpmFound = 0; // this song's own tempo: not read or heard yet
   st.bpmMine = saved.bpm > 0; // the tempo is one the user set for this song
   if (st.bpmMine) st.metro.bpm = saved.bpm;
   st.semis = saved.semis ?? 0;
@@ -652,7 +662,15 @@ async function loadGrand() {
           if (!answer.ok) throw new Error(answer.status);
           kept?.put(url, answer.clone());
         }
-        grand[touch].set(key, await st.ctx.decodeAudioData(await answer.arrayBuffer()));
+        const buffer = await st.ctx.decodeAudioData(await answer.arrayBuffer());
+        // A recording opens with silence (the file's padding, the hammer's travel): it is
+        // played from just before its sound, so a key is heard as it is pressed.
+        const data = buffer.getChannelData(0);
+        let peak = 0;
+        for (let i = 0; i < data.length; i += 8) peak = Math.max(peak, Math.abs(data[i]));
+        let from = 0;
+        while (from < data.length && Math.abs(data[from]) < peak * 0.02) from++;
+        grand[touch].set(key, { buffer, from: Math.max(0, from / buffer.sampleRate - 0.002) });
       } catch {
         return void (grandAsked = false); // offline or gone: asked for again next time
       }
@@ -662,23 +680,23 @@ async function loadGrand() {
 function recorded(key, velocity) {
   const near = 21 + 3 * Math.round((clamp(key, 21, 108) - 21) / 3);
   const touch = velocity < 72 ? 0 : 1;
-  const buffer = grand[touch].get(near) ?? grand[1 - touch].get(near);
-  return buffer && { buffer, rate: 2 ** ((key - near) / 12) };
+  const kept = grand[touch].get(near) ?? grand[1 - touch].get(near);
+  return kept && { ...kept, rate: 2 ** ((key - near) / 12) };
 }
 
 function strike(key, velocity) {
   letGo(key, true);
   let voice = null;
-  const sample = st.keysSound && st.ctx && recorded(key, velocity);
+  const sample = st.ctx && recorded(key, velocity);
   if (sample) {
     const { ctx } = st;
     const source = new AudioBufferSourceNode(ctx, { buffer: sample.buffer, playbackRate: sample.rate });
     const gain = ctx.createGain();
-    gain.gain.value = (0.25 + 0.75 * (velocity / 127) ** 2) * (st.volume / 100);
-    source.connect(gain).connect(ctx.destination);
-    source.start();
+    gain.gain.value = 0.25 + 0.75 * (velocity / 127) ** 2;
+    source.connect(gain).connect(st.keysOut);
+    source.start(0, sample.from);
     voice = { source, gain, damp: 0.12 };
-  } else if (st.keysSound && st.ctx) {
+  } else if (st.ctx) {
     const { ctx } = st;
     cycle ??= (() => {
       const buffer = new AudioBuffer({ length: 2048, sampleRate: ctx.sampleRate, numberOfChannels: 1 });
@@ -687,11 +705,11 @@ function strike(key, velocity) {
     })();
     const source = new AudioBufferSourceNode(ctx, { buffer: cycle, loop: true, playbackRate: (440 * 2 ** ((key - 69) / 12) * 2048) / ctx.sampleRate });
     const gain = ctx.createGain();
-    const level = (velocity / 127) ** 1.5 * 0.25 * (st.volume / 100);
+    const level = (velocity / 127) ** 1.5 * 0.25;
     gain.gain.setValueAtTime(0, ctx.currentTime);
     gain.gain.linearRampToValueAtTime(level, ctx.currentTime + 0.005);
     gain.gain.setTargetAtTime(level * 0.3, ctx.currentTime + 0.005, 1.25); // fading as a held string does
-    source.connect(gain).connect(ctx.destination);
+    source.connect(gain).connect(st.keysOut);
     source.start();
     voice = { source, gain };
   }
@@ -710,13 +728,12 @@ function letGo(key, now = false) {
   }
   played.delete(key);
   pedalled.delete(key);
-  if (!played.size) idleAudio();
   draw();
 }
 function onMidi({ data }) {
   const [status, a, b] = data;
   const kind = status & 0xf0;
-  if (kind === 0x90 && b > 0) wakeAudio().then(() => strike(a, b));
+  if (kind === 0x90 && b > 0) st.ctx?.state === "running" ? strike(a, b) : wakeAudio().then(() => strike(a, b)); // at once when it can
   else if (kind === 0x80 || kind === 0x90) letGo(a);
   else if (kind === 0xb0 && a === 64) {
     pedal = b >= 64;
@@ -1042,7 +1059,24 @@ const HAND = { L: "left", R: "right" };
 // How long before a key is struck again it goes dark, in the song's time:
 // a moment at any speed, so a repeated note is seen as two.
 const restrike = () => 0.07 * st.rate;
-const keyLight = (k, sounding) => (played.has(k) ? colors.accent : sounding.has(k) ? colors[sounding.get(k)] : k === hoverKey ? colors["hover-key"] : null);
+// Keys played on a MIDI keyboard as the song has them (or is about to): key -> hand.
+// They take the hand's colour, and their note in the roll is brighter while held.
+let hits = new Map();
+const EARLY = 0.15; // seconds a key may come before its note
+function brighten(c, x, y, w, h, r, name) {
+  c.save();
+  c.shadowColor = colors[name];
+  c.shadowBlur = 6;
+  c.fillStyle = colors[name];
+  c.beginPath();
+  c.roundRect(x, y, w, h, r);
+  c.fill();
+  c.shadowBlur = 0;
+  c.fillStyle = "rgba(255,255,255,.22)";
+  c.fill();
+  c.restore();
+}
+const keyLight = (k, sounding) => (hits.has(k) ? colors[hits.get(k)] : played.has(k) ? colors.accent : sounding.has(k) ? colors[sounding.get(k)] : k === hoverKey ? colors["hover-key"] : null);
 
 // The vertical piano roll: its notes' layer, then the play head and the
 // keyboard, which lights the keys being played.
@@ -1067,12 +1101,31 @@ function drawRoll(now) {
   const t0 = tAt(KEYS_W);
   const t1 = tAt(w);
   const again = new Set(); // keys struck again in a moment: they let go first
-  findNote(now, now + restrike(), (n) => {
+  hits = new Map();
+  const near = []; // the notes sounding or about to: the ones a key can hit
+  findNote(now, now + Math.max(restrike(), EARLY), (n) => {
     const pitch = n.pitch + shift;
-    if (n.start > now) return void again.add(Math.round(pitch));
+    near.push(n);
+    if (n.start > now) {
+      if (played.has(Math.round(pitch))) hits.set(Math.round(pitch), HAND[n.hand ?? "R"]);
+      return void (n.start <= now + restrike() && again.add(Math.round(pitch)));
+    }
     if (now < n.end && n.end >= t0 && n.start <= t1 && pitch >= low - 0.5 && pitch <= high + 0.5) sounding.set(Math.round(pitch), HAND[n.hand ?? "R"]);
   });
   for (const k of again) sounding.delete(k);
+  for (const [k, name] of sounding) if (played.has(k)) hits.set(k, name);
+  if (hits.size) {
+    const pad = row > 6 ? 1 : 0;
+    const nh = Math.max(2, row - 2 * pad);
+    c.save();
+    c.beginPath();
+    c.rect(KEYS_W + KEYS_GAP, 0, w - KEYS_W - KEYS_GAP, h);
+    c.clip();
+    for (const n of near)
+      if (hits.has(Math.round(n.pitch + shift)) && now < n.end)
+        brighten(c, xAt(n.start), top(n.pitch + shift) + pad, Math.max(3, (n.end - n.start) * st.view.pps), nh, Math.min(4, nh / 2), HAND[n.hand ?? "R"]);
+    c.restore();
+  }
   c.save();
   c.beginPath();
   c.roundRect(0, 0, KEYS_W, h, 10);
@@ -1258,6 +1311,11 @@ function drawFalling(now) {
   });
   shown.sort((m, n) => isBlackKey(Math.round(m.pitch + shift)) - isBlackKey(Math.round(n.pitch + shift)));
   const again = new Set(shown.filter((n) => n.start > now && n.start <= now + restrike()).map((n) => Math.round(n.pitch + shift)));
+  hits = new Map();
+  for (const n of shown) {
+    const k = Math.round(n.pitch + shift);
+    if (played.has(k) && n.start <= now + EARLY) hits.set(k, HAND[n.hand ?? "R"]);
+  }
   for (const n of shown) {
     const k = Math.round(n.pitch + shift);
     const name = HAND[n.hand ?? "R"];
@@ -1271,6 +1329,7 @@ function drawFalling(now) {
     c.beginPath();
     c.roundRect(x, y, nw, nh, Math.min(4, nw / 2));
     c.fill();
+    if (hits.has(k) && n.start <= now + EARLY) brighten(c, x, y, nw, nh, Math.min(4, nw / 2), name);
     if (nw >= 20 && nh >= 16) {
       c.fillStyle = colors[name + "-ink"];
       c.fillText(noteName(k), x + nw / 2, Math.min(y + nh, hit) - 3);
@@ -1422,7 +1481,7 @@ function tick() {
     paintedHead = head;
     drawWave(now);
     drawRoll(now);
-    if (sheetOn()) sheets.moveCursor(noteAt(now)?.tick ?? null);
+    if (sheetOn()) sheets.moveCursor(noteAt(now)?.tick ?? null, st.hands);
     drawOver(now);
   }
   // The page's text last, after the canvases have read their sizes.
@@ -1655,9 +1714,10 @@ async function findNotes() {
 
 // A score for the song (a MIDI file's notes), or none: the worker places
 // its notes on the recording, and they are shown in place of the notes found.
-function setScore(notes, name = "", bars = [], page = null, division = 480) {
+// `bytes`: the companion's file, to open it as the song if the recording is taken away.
+function setScore(notes, name = "", bars = [], page = null, division = 480, bytes = null) {
   if (notes && !notes.length) return;
-  st.score = notes && { name, notes, bars, page, division, hands: knowsHands(notes) };
+  st.score = notes && { name, notes, bars, page, division, bytes, hands: knowsHands(notes) };
   st.placed = null;
   worker?.postMessage({ type: "score", notes, bars });
   if (notes && worker && st.notesState === "found") st.notesState = "finding"; // while it's placed
@@ -1856,10 +1916,12 @@ const tempo = () => st.metro.bpm * (st.metro.follow ? st.rate : 1);
 // `found`: the tempo is the song's own (read from its MIDI file or score,
 // or heard in it), not the user's: it gives way to one they set.
 function setBpm(v, found = false) {
-  if (found && (st.bpmMine || !(v > 0))) return;
+  if (found && !(v > 0)) return;
   // A tempo read or heard may count half or double the beat one taps along to.
   while (found && v < 50) v *= 2;
   while (found && v > 200) v /= 2;
+  if (found && v > 0) st.bpmFound = clamp(Math.round(v), 30, 300); // the song's own: Tempo goes back to it
+  if (found && st.bpmMine) return render();
   st.metro.bpm = clamp(Math.round(v), 30, 300);
   if (!found) {
     st.bpmMine = true;
@@ -1935,10 +1997,12 @@ function renderNotes() {
   // The song's MIDI file, or the way to add one to a recording.
   const recording = !!st.buffer && st.key !== "demo" && !st.midi;
   $("addMidi").classList.toggle("hidden", !recording || !!st.score);
+  // Both files as chips, each with its way out; one file alone is the song, and stays.
   $("midi").classList.toggle("hidden", !st.score);
-  [$("midiName").textContent, $("midiKind").textContent] = kindOf(st.score?.name ?? "");
-  if (st.score) $("midiKind").textContent ||= "Companion"; // a file with no extension
-  $("midiKind").title = st.score ? `Companion file: ${st.score.name}` : "";
+  $("chipPlus").classList.toggle("hidden", !st.score);
+  $("dropSong").classList.toggle("hidden", !st.score?.bytes);
+  $("midiKind").textContent = st.score ? kindOf(st.score.name)[1] || "Companion" : "";
+  $("midi").title = st.score ? `Companion file: ${st.score.name}` : "";
   showProgress();
   roll.classList.toggle("hidden", !st.roll);
   wave.classList.toggle("hidden", !st.wave);
@@ -1971,12 +2035,12 @@ function paintRange(el, neutral) {
 function render() {
   const signed = (v) => (v > 0 ? "+" : "") + v;
   const m = st.metro;
+  $("semis").classList.toggle("changed", st.semis !== 0 || st.cents !== 0);
   $("semiVal").textContent = signed(st.semis);
   $("cents").textContent = signed(st.cents);
   $("speedVal").textContent = Math.round(st.rate * 100);
   paintRange($("volume"), 0);
-  $("semis").classList.toggle("changed", st.semis !== 0 || st.cents !== 0);
-  $("speed").classList.toggle("changed", st.rate !== 1);
+  $("bpm").classList.toggle("changed", !!st.bpmFound && st.metro.bpm !== st.bpmFound);
   $("metroOn").setAttribute("aria-pressed", String(m.on));
   $("bpmVal").textContent = m.bpm;
   $("bpmCap").textContent = m.follow && st.rate !== 1 ? `plays ${Math.round(tempo())}` : "Tempo";
@@ -2016,7 +2080,7 @@ function render() {
 
 const pop = $("pop");
 let popAnchor = null;
-// `wide`: a panel in the middle of the page, for reading, in place of a menu under its button.
+// `wide`: the same panel under its button, made wider for reading.
 function openPop(anchor, html, onPick, wide = false) {
   pop.classList.toggle("wide", wide);
   popAnchor?.removeAttribute("aria-expanded");
@@ -2074,11 +2138,12 @@ function showAbout() {
       if (!notes) news = undefined; // asked again next time
     });
 }
-const ABOUT = `<p><b>Adagio ${VERSION}</b><br>A practice player for learning songs, in your browser. Nothing is uploaded.</p>
-<p class="dim">Copyright (C) 2026 Michele Rizzo. Free software under the GNU AGPL 3.0.</p>
-<a href="https://github.com/Mik3Rizzo/adagio" target="_blank" rel="noopener">Source code</a>
-<a href="https://ko-fi.com/michelerizzo" target="_blank" rel="noopener">Buy me a coffee on Ko-fi</a>
-<p class="dim">Built on Signalsmith Stretch, Basic Pitch, ONNX Runtime Web, alphaTab, Bravura, Libre Bodoni and the Salamander Grand Piano.</p>`;
+// The words of the README's head and of the repository's description.
+const ABOUT = `<div class="about"><div class="hero"><div class="name"><h2>adagio<small>v${VERSION}</small></h2><p>Slow it down. Loop it. Learn it.</p></div>
+<div class="links"><a href="https://github.com/Mik3Rizzo/adagio" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>Source</a><a href="https://ko-fi.com/michelerizzo" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 7h13v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM16 9h2a3 3 0 0 1 0 6h-2"/><path fill="currentColor" d="M9.5 10.9c-.9-1.3-2.9-.6-2.9 1 0 1.5 2.9 3.4 2.9 3.4s2.9-1.9 2.9-3.4c0-1.6-2-2.3-2.9-1z"/></svg>Support</a></div></div>
+<p>A practice player for learning songs, in your browser.</p>
+<p class="dim">Copyright (C) 2026 Michele Rizzo, under GNU AGPL 3.0.</p>
+<p class="dim built">Built on Signalsmith Stretch, Basic Pitch, ONNX Runtime Web, alphaTab, Bravura, Libre Bodoni and the Salamander Grand Piano.</p></div>`;
 function moreMenu(view = "main") {
   const html =
     view === "about"
@@ -2100,8 +2165,7 @@ function moreMenu(view = "main") {
           loopReady() || st.marks.length ? `<h3>Loop and markers</h3>` : "",
           loopReady() ? `<button data-act="clearLoop">Clear the loop</button>` : "",
           st.marks.length ? `<button data-act="clearMarks">Clear the markers</button>` : "",
-          navigator.requestMIDIAccess ? `<h3>MIDI keyboard</h3><button class="sw" role="switch" data-act="keysIn" aria-checked="${st.keysIn}" title="Play along on a MIDI keyboard: its keys light up here">Listen to it<i></i></button>` : "",
-          st.keysIn ? `<button class="sw" role="switch" data-act="keysSound" aria-checked="${st.keysSound}" title="For a keyboard with no sound of its own">Play its sound<i></i></button><p class="dim">${text(keysState())}</p>` : "",
+          navigator.requestMIDIAccess ? `<button class="sw" role="switch" data-act="keysIn" aria-checked="${st.keysIn}" title="Play along on a MIDI keyboard: its keys light up here and sound as a grand piano${st.keysIn ? `. ${text(keysState())}` : ""}">MIDI keyboard<i></i></button>` : "",
           `<h3>Save</h3>`,
           st.notes.length ? `<button data-act="midi">Notes, as MIDI</button>` : "",
           page()?.xml ? `<button data-act="xml">Sheet, as MusicXML</button>` : "",
@@ -2115,7 +2179,6 @@ function moreMenu(view = "main") {
     if (d.act === "keys") return moreMenu("keys");
     if (d.act === "about") return showAbout();
     if (d.act === "keysIn") return listenKeys(!st.keysIn).then(() => moreMenu());
-    if (d.act === "keysSound") store.set("keysSound", (st.keysSound = !st.keysSound));
     if (d.bind) return (capturing = capturing === d.bind ? null : d.bind), moreMenu("keys");
     if (d.act === "keysReset") return (capturing = null), setKeys(defaultKeys()), render(), moreMenu("keys");
     if (d.roll) store.set("rollDir", (st.rollDir = d.roll)), renderNotes();
@@ -2216,6 +2279,13 @@ function pick(accept = SONGS) {
 on("open", () => openMenu());
 // A song that is a companion file alone gets its recording: the file stays, as the recording's companion.
 let wanted = null;
+let soloNext = false;
+on("dropSong", () => {
+  const { name, bytes } = st.score ?? {};
+  if (!bytes) return;
+  soloNext = true;
+  openFile(new File([bytes], name));
+});
 on("addSong", () => ((wanted = st.alone), pick(AUDIO)));
 $("file").addEventListener("cancel", () => (wanted = null));
 on("addMidi", () => pick(".mid,.midi,.musicxml,.mxl,.xml,.gp,.gp3,.gp4,.gp5,.gpx"));
@@ -2269,9 +2339,15 @@ on("bpmUp", () => setBpm(st.metro.bpm + 1));
 on("tap", tap);
 $("meters").addEventListener("click", (e) => e.target.dataset.beats && setBeats(+e.target.dataset.beats));
 on("follow", toggleFollow);
-// A click on a value puts it back: the original key, 100 %.
-on("speed", () => setRate(1));
-on("semis", () => ((st.semis = 0), (st.cents = 0), retune()));
+// A click on a changed label puts it back: the original key, the song's own tempo.
+on("semiReset", () => ((st.cents = 0), setSemis(0)));
+on("bpmReset", () => {
+  st.bpmMine = false;
+  st.metro.bpm = st.bpmFound;
+  store.set("bpm", st.metro.bpm);
+  saveSong();
+  render();
+});
 // Typing a value: a press on a number puts a field over it; Enter or
 // leaving the field sets the value, Escape leaves it as it was.
 const TYPED = [
@@ -2325,6 +2401,24 @@ function setVolume(v) {
   applyVolume();
 }
 $("volume").addEventListener("input", (e) => setVolume(+e.target.value));
+on("mix", () => {
+  const rows = [["song", "Song"], ["keys", "MIDI keyboard"], ["metro", "Metronome"]];
+  // The whole volume first: a narrow header has no room for its slider.
+  const all = `<label class="line mixrow"><b>Volume</b><input type="range" min="0" max="150" value="${st.volume}" data-all></label><hr>`;
+  openPop($("mix"), all + rows.map(([id, label]) => `<label class="line mixrow">${label}<input type="range" min="0" max="100" value="${st.mix[id]}" data-mix="${id}"></label>`).join(""), () => {});
+  const whole = pop.querySelector("[data-all]");
+  paintRange(whole, 0);
+  whole.oninput = () => (setVolume(+whole.value), paintRange(whole, 0));
+  for (const el of pop.querySelectorAll("[data-mix]")) {
+    paintRange(el, 0);
+    el.oninput = () => {
+      st.mix[el.dataset.mix] = +el.value;
+      store.set("mix", st.mix);
+      paintRange(el, 0);
+      applyVolume();
+    };
+  }
+});
 on("mute", () => ((st.muted = !st.muted), applyVolume(), render()));
 
 // Holding − or + repeats.
