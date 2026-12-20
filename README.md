@@ -1,32 +1,60 @@
-# Learnote
+# Adagio
 
-Learn a song by slowing it down: play it slower without changing the pitch, change the
-key, loop the hard part between A and B, and see the notes on a piano roll,
-found automatically and split into right and left hand.
+**Slow it down. Loop it. Learn it.**
 
-Runs in any modern browser, on desktop and phone. Nothing is uploaded: the
-song is played and analysed on your own device.
+A practice player for learning songs, in your browser. Nothing is uploaded.
 
-## Run it locally
+**[Open Adagio](https://ADAGIO-URL-HERE)**
+
+## What it does
+
+- **Slow down** a recording without changing its pitch.
+- **Loop** the hard bar, and save your loops.
+- **Follow the sheet music**, with a cursor on the note being played.
+- **See the notes** on a piano roll, one hand at a time if you like.
+- **Change the key** to suit your voice or tuning.
+- **Keep time** with a metronome at the song's own tempo.
+
+Your songs, loops and markers are remembered, and it works offline.
+
+## Companion files
+
+A recording is all you need: Adagio finds the notes in it. For exact notes
+and sheet music, add a companion file of the same song. Adagio lines it up
+with the recording.
+
+| Companion | Gives you |
+| --- | --- |
+| MIDI | exact notes, bars and a sheet |
+| MusicXML | the published sheet music |
+| Guitar Pro | sheet music and tablature |
+
+No recording? Open a companion on its own and Adagio plays it.
+
+## Run it yourself
+
+There is nothing to build or install. Serve the folder and open it:
 
 ```
+git clone https://github.com/Mik3Rizzo/adagio
+cd adagio
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000.
-
-## Publish it
-
-Upload this folder to any static host (GitHub Pages, Netlify, Cloudflare
-Pages). Over HTTPS it can be installed as an app and works offline.
-
-## Keys
-
-Space play / pause · [ ] loop start / end · L loop on / off · ← → move 1 s ·
-↑ ↓ pitch · , . speed · M marker · N piano roll · K metronome · T tap tempo
+Then go to http://localhost:8000. To host it, deploy the folder as it is to
+any static host (Vercel, Netlify, GitHub Pages).
 
 ## Credits
+
+Adagio stands on these open source projects:
 
 - [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) (MIT): speed and pitch
 - [Basic Pitch](https://github.com/spotify/basic-pitch) by Spotify (Apache 2.0): finding the notes
 - [ONNX Runtime Web](https://onnxruntime.ai) (MIT): running the model
+- [alphaTab](https://alphatab.net) (MPL 2.0): sheet music and tablature
+- [Bravura](https://github.com/steinbergmedia/bravura), Copyright (c) Steinberg Media Technologies GmbH ([SIL OFL 1.1](https://openfontlicense.org)): the music font
+
+## License
+
+[MIT](LICENSE) © [Michele Rizzo](https://github.com/Mik3Rizzo). The bundled libraries in
+`vendor/` keep their own licences, listed above.

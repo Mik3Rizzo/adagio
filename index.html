@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Learnote</title>
-<meta name="claude:search" content="Learnote is a music practice player for learning a song by slowing it down. Open an audio file, slow it down without changing pitch, change the key, loop a passage between A and B, and see the song's notes on a piano roll, found automatically. It has a metronome with tap tempo. Similar to Transcribe!, Amazing Slow Downer or a slow-downer app.">
+<title>Adagio</title>
+<meta name="claude:search" content="Adagio is a music practice player for learning a song by slowing it down. Open an audio file, slow it down without changing pitch, change the key, loop a passage between A and B, and see the song's notes on a piano roll, found automatically. It has a metronome with tap tempo. Similar to Transcribe!, Amazing Slow Downer or a slow-downer app.">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111418" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg?v=3" type="image/svg+xml">
+<link rel="icon" href="icon.svg?v=4" type="image/svg+xml">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#f3f4f6,#0d1013);--panel:light-dark(#ffffff,#171b20);--panel2:light-dark(#f2f4f7,#20252c);--line:light-dark(#e1e5ea,#2b313a);
@@ -18,7 +18,7 @@
 /* Colour roles. Blue (accent): the player and you, so pressed controls, the played part, the loop.
    Teal (accent2): the right hand only. Coral (accent3): the left hand only.
    Neutral greys: reference points, so the play head, the waveform, the ruler and the markers.
-   The logo is a blue note head, a stem in the play head's colour and teal roll bars. */
+   The logo is a fermata, the sign for holding a note longer: a teal arc over a blue note head. */
 --accent2:light-dark(#0d9488,#2dd4bf);--accent3:light-dark(#e0533f,#ff8a7a);--right:var(--accent2);--left:var(--accent3);
 --hover-key:light-dark(#d9dde3,#c7ccd4);
 /* The dock: its segments, the darker wells inside them, the strip that opens a segment. */
@@ -64,9 +64,25 @@ header{display:flex;align-items:center;gap:8px 16px;padding:10px var(--gap) 0 14
 #open small{font-size:var(--fs-s)}
 .song{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
 .hright{flex:1 1 0;display:flex;align-items:center;justify-content:flex-end;gap:8px}
-#notesState{color:var(--muted);font-size:var(--fs-s);white-space:nowrap;display:inline-flex;align-items:center}
+/* Song or MIDI, when the song has both. */
+/* By the song: its MIDI file (or the way to add one), what plays, and which hands. */
+.modes{display:flex;flex:none;align-items:center;gap:8px;min-width:0}
+.modes:not(:has(> :not(.hidden))){display:none}
+#source,#hands{display:flex;flex:none;gap:2px;padding:3px;background:var(--inset);border-radius:calc(var(--ctl-s)/2 + 3px)}
+#source button,#hands button{min-width:0;min-height:var(--ctl-s);padding:0 12px;border-radius:calc(var(--ctl-s)/2);font-size:var(--fs-s);font-weight:600}
+#hands button{padding:0 10px}
+#source button[aria-pressed=true],#hands button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+#addMidi,#midi{display:flex;align-items:center;gap:4px;height:var(--ctl-s);padding:0 10px 0 6px;border-radius:calc(var(--ctl-s)/2);background:var(--dock);color:var(--muted);font-size:var(--fs-s);font-weight:600}
+#midi{padding:0 2px 0 12px;color:var(--ink)}
+#midiName{max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dropMidi{min-width:0;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;color:var(--muted)}
+#addMidi .i,#dropMidi .i{width:14px;height:14px}
+@media(max-width:1100px){#midiName{max-width:9ch}}
+@media(max-width:820px){header{flex-wrap:wrap}.modes{order:5;flex-basis:100%;justify-content:center}#midiName{max-width:16ch}}
+#notesState{color:var(--muted);font-size:var(--fs-s);white-space:nowrap;display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
 #notesState .bar{width:56px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 #notesState .bar i{display:block;height:100%;background:var(--accent)}
+@media(max-width:900px){#notesState .bar{display:none}}
 .vol{display:flex;align-items:center}
 /* Muted: a crossed speaker and a greyed slider, not a button that looks switched on. */
 #mute .off,#mute[aria-pressed=true] .snd{display:none}
@@ -79,8 +95,14 @@ header{display:flex;align-items:center;gap:8px 16px;padding:10px var(--gap) 0 14
 @media(max-width:820px){.brand span,.vol input,#open small{display:none}.brand,.hright{flex:none}#open{flex:1}}
 </style>
 <header>
-  <div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true"><ellipse cx="8.6" cy="19.6" rx="5.2" ry="4.1" transform="rotate(-20 8.6 19.6)" fill="var(--accent)"/><path d="M12.9 18.5V4.2" fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/><rect x="12.9" y="3" width="10.6" height="3.8" rx="1.9" fill="var(--accent2)"/><rect x="12.9" y="9" width="7" height="3.8" rx="1.9" fill="var(--accent2)"/></svg><span>lear<b>note</b></span></div>
+  <div class="brand"><svg viewBox="4 6 24 20" aria-hidden="true"><path d="M6.5 19a9.5 9.5 0 0 1 19 0" fill="none" stroke="var(--accent2)" stroke-width="3.2" stroke-linecap="round"/><ellipse cx="16" cy="19.4" rx="5" ry="4" transform="rotate(-20 16 19.4)" fill="var(--accent)"/></svg><span>ada<b>gio</b></span></div>
   <button id="open" data-key="open" title="Open a song"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span id="fname" class="song">No song</span><small>Open</small></button>
+  <div class="modes">
+  <button id="addMidi" class="hidden" title="Add this song's MIDI file or score (MusicXML, Guitar Pro): its notes are shown in place of the notes found, and can be played; a score is also shown as sheet music"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>MIDI</button>
+  <div id="midi" class="hidden"><span id="midiName"></span><button id="dropMidi" aria-label="Remove the MIDI file" title="Remove the MIDI file"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="source" class="hidden" role="group" aria-label="What plays"><button data-source="song" title="Play the recording, with the MIDI file's notes">Song</button><button data-source="midi" title="Play the MIDI file's notes, in the recording's time">MIDI</button></div>
+  <div id="hands" class="hidden" role="group" aria-label="Hands"><button data-hands="both" title="Both hands">Both</button><button data-hands="L" title="The left hand alone: the right hand's notes aren't shown or, of a MIDI file's sound, heard">L</button><button data-hands="R" title="The right hand alone: the left hand's notes aren't shown or, of a MIDI file's sound, heard">R</button></div>
+  </div>
   <div class="hright">
     <span id="notesState"></span>
     <div class="vol">
@@ -89,19 +111,25 @@ header{display:flex;align-items:center;gap:8px 16px;padding:10px var(--gap) 0 14
     </div>
     <button id="more" title="More options" aria-label="More options" aria-haspopup="true"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button>
   </div>
-  <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.aac,.webm,video/mp4" hidden>
+  <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.aac,.webm,video/mp4,.mid,.midi,.musicxml,.mxl,.xml,.gp,.gp3,.gp4,.gp5,.gpx" hidden>
 </header>
 
 <style>
 /* The song: three cards, the waveform, the whole song under it, and the piano roll. */
 main{--wave:clamp(92px,19vh,156px);flex:1;display:flex;flex-direction:column;gap:8px;margin:8px var(--gap) 0;min-height:0;position:relative}
 #wave{flex:0 0 var(--wave);min-height:0;display:block;width:100%;border-radius:12px;touch-action:none;cursor:text}
-main:has(#roll.hidden) #wave{flex:1}
+main:has(#roll.hidden):has(#sheet.hidden) #wave{flex:1}
+/* The sheet music, a card like the roll, in the app's colours, above it; its cursor is on the notes playing. */
+#sheet{flex:none;height:170px;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;position:relative;background:var(--roll);border-radius:12px;cursor:pointer}
+#sheet .cursor{position:absolute;left:0;top:0;width:14px;margin-left:-4px;border-radius:5px;background:var(--accent);opacity:.3;pointer-events:none;transition:transform .08s linear}
 #roll{flex:1;min-height:100px;display:block;width:100%;border-radius:12px;touch-action:none}
 #over{height:34px;display:block;width:100%;border-radius:10px;touch-action:none;cursor:grab}
 /* Zoom and markers: a small pill like the dock's, in the waveform's bottom right corner. */
 .zoom{position:absolute;right:8px;top:calc(var(--wave) - 38px);display:flex;gap:2px;background:var(--dock);border-radius:15px;padding:2px}
-main:has(#roll.hidden) .zoom{top:auto;bottom:50px}
+main:has(#roll.hidden):has(#sheet.hidden) .zoom{top:auto;bottom:50px}
+/* No waveform: the strip has the times and the play head; the pill goes with the waveform. */
+main:has(#wave.hidden) #over{height:56px}
+main:has(#wave.hidden) .zoom{display:none}
 .zoom button{min-height:26px;min-width:26px;padding:0;border-radius:50%}
 .zoom button:hover{background:var(--strip)}
 .zoom button[aria-pressed=true]{background:var(--accent)}
@@ -118,6 +146,7 @@ main:has(#roll.hidden) .zoom{top:auto;bottom:50px}
 <main id="view">
   <canvas id="wave" aria-label="Waveform: click to jump, drag to set a loop"></canvas>
   <canvas id="over" aria-label="Whole song: drag to move the view"></canvas>
+  <div id="sheet" class="hidden" aria-label="Sheet music: click a note to jump to it"></div>
   <canvas id="roll" aria-label="Piano roll of the song's notes"></canvas>
   <div class="zoom">
     <button id="zoomOut" data-key="zoomOut" title="Zoom out" aria-label="Zoom out"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
@@ -163,12 +192,18 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 .dock .val{min-width:64px;padding:0 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1}
 .cap{font-size:var(--fs-xs);font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
 .v{font-size:var(--fv);font-weight:700}
+.v .u{font-size:var(--fs-xs);font-weight:600;color:var(--muted);margin-left:2px}
 .changed .v{color:var(--accent)}
 #bpm.tick .v{color:var(--accent)}
 /* A changed pitch or speed shows a reset arrow by its label: a click puts it back. */
 .cap .rs{display:none;width:11px;height:11px;margin-left:4px;stroke-width:3;color:var(--accent);vertical-align:-1px}
 .changed .cap .rs{display:inline}
 .dock button.val:not(.changed){pointer-events:none}
+/* A number can be typed: a press on it puts a field over it. */
+.dock .typed{pointer-events:auto;cursor:text;border-radius:6px;padding:2px 4px;margin:-2px -4px}
+.dock .typed:hover{background:var(--strip)}
+.typing{position:fixed;z-index:30;transform:translate(-50%,-38%);width:4.4em;height:26px;padding:0 2px;text-align:center;font:inherit;font-size:var(--fv);font-weight:700;color:var(--ink);background:var(--panel);border:2px solid var(--accent);border-radius:8px}
+.typing,.typing:focus,.typing:focus-visible{outline:0;box-shadow:none}
 .dock .xp{width:22px;height:auto;align-self:stretch;border-radius:0;background:var(--strip);color:var(--muted)}
 .dock .xp:hover{color:var(--ink)}
 .xp svg{width:14px;height:14px}
@@ -191,7 +226,11 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 .dock .ab{width:var(--bw);font-weight:700;font-size:var(--fv);color:var(--accent)}
 .dock .ab.set{color:var(--loop-edge)}
 /* Smaller windows: the same dock in one row, tighter in two steps; then
-   two rows (the player on top), three on a phone. */
+   (it no longer fits) pitch, tempo and speed are chips showing only their
+   label and value, still in one row with the player, whose A, B and loop
+   switch go behind one loop button on a narrow window. A chip opens its controls in a panel as wide as the dock,
+   above it. */
+.chip,#loopChip{display:none}
 @media(max-width:1180px){footer{--seg:56px;--b:44px;--bw:38px;--play:72px;--fv:16px;--fg:16px;--side:132px}.dock #play{margin:-8px}}
 @media(max-width:1040px){
   footer{--seg:50px;--b:40px;--bw:32px;--play:62px;--fv:15px;--fg:14px;--side:112px;padding:10px var(--gap) 12px}
@@ -203,46 +242,102 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
   .time small{display:none}
 }
 @media(max-width:900px){
-  .seg .panel,.seg:first-child .panel,.seg:last-child .panel{border-radius:14px}
-  .player{order:-1;flex:0 0 100%;justify-items:center}
+  .dock{position:relative}
+  /* One piece: small corners between its parts, large ones at its two ends. */
+  .seg .panel,.seg.open .panel{border-radius:6px;box-shadow:none}
+  .seg:first-child .panel{border-radius:16px 6px 6px 16px}
+  .seg:last-child .panel{border-radius:6px 16px 16px 6px}
+  .seg:not(.player){position:static}
+  .dock{flex-wrap:nowrap}
+  /* Speed as wide as Pitch and Tempo together, so the player is in the middle. */
+  .seg:not(.player){flex:1 1 0;min-width:0;max-width:110px}
+  #speedSeg{flex:2 1 0;max-width:224px}
+  .dock .chip{width:100%;min-width:0}
+  .player{position:static}
+  .seg:not(.player) .panel{overflow:visible}
+  .seg:not(.player) .body,.seg:not(.player) .xp{display:none}
+  /* A chip: its label over its value, and an arrow up, the way it opens. */
+  .dock .chip{--xp:22px;display:grid;align-content:center;justify-items:center;align-items:center;gap:2px;line-height:1;height:var(--seg);min-width:64px;padding:0 calc(var(--xp) + 8px) 0 10px;border-radius:inherit;position:relative;overflow:hidden}
+  /* The same arrow on its strip as the wide dock's (.xp), turned over when its controls show. */
+  .chip::before{content:"";position:absolute;right:0;top:0;bottom:0;width:var(--xp);background:var(--strip)}
+  .chip::after{content:"";position:absolute;right:calc(var(--xp) / 2 - 7px);top:calc(50% - 7px);width:14px;height:14px;background:var(--muted);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 15l6-6 6 6'/%3E%3C/svg%3E") center/contain no-repeat}
+  .chip:hover::after{background:var(--ink)}
+  .dock .chip.changed .v{color:var(--accent)}
+  .seg.sheet .chip{background:var(--strip)}
+  .seg.sheet .chip::after{transform:rotate(180deg)}
+  .seg.sheet .body{display:flex;position:absolute;z-index:6;left:0;right:0;bottom:calc(100% + 6px);padding:2px 10px;background:var(--dock);border:1px solid var(--line);border-radius:14px;box-shadow:0 -6px 24px rgba(0,0,0,.25)}
+  .seg.sheet .adv{display:block}
+  .seg.sheet .srow{justify-content:center}
+}
+@media(max-width:760px){
+  .dock .chip{--xp:18px;padding:0 calc(var(--xp) + 6px) 0 6px}
+  /* And Play in the middle of the player: two buttons on its left, the
+     time, as wide as both, on its right. */
+  .player .panel{display:grid;grid-template-columns:var(--b) var(--b) auto calc(2*var(--b));align-items:center}
+  .player .pside:not(.end){display:contents}
+  #toStart{grid-area:1/1}
+  .dock #loopChip{grid-area:1/2;display:grid;place-items:center}
+  .dock #play{grid-area:1/3}
+  .time{grid-area:1/4;text-align:center}
+  .player .pside.end{display:none}
+  .player.sheet #loopChip{background:var(--strip)}
+  .player.sheet #loopChip[aria-pressed=true]{background:var(--accent)}
+  .player.sheet .pside.end{display:flex;width:auto;position:absolute;z-index:6;left:0;right:0;bottom:calc(100% + 6px);justify-content:center;gap:12px;padding:6px 10px;background:var(--dock);border:1px solid var(--line);border-radius:14px;box-shadow:0 -6px 24px rgba(0,0,0,.25)}
+  .seg.sheet .inset{flex:1;min-width:0}
+  .dock .seg.sheet .inset button{flex:1 1 0;width:auto;min-width:22px}
+}
+@media(max-width:480px){
+  footer{--play:54px;--b:32px}
+  .chip .cap{font-size:10px;letter-spacing:0}
+  .dock{gap:3px}
+  .chip::before,.chip::after{display:none}
+  .dock .chip{padding:0 2px}
+  .chip .v .u{display:none}
+  .player .panel{padding:0 3px}
+  .dock #play{margin:-4px 2px}
+  .time{padding:0 2px}
 }
 </style>
 <footer aria-label="Controls">
   <div class="dock">
     <section class="seg" id="pitchSeg" aria-label="Pitch">
       <div class="panel">
+        <button class="chip" id="pitchChip" aria-expanded="false" title="Pitch: show its controls"><span class="cap">Pitch</span><span class="v num"><span></span><small class="u">st</small></span></button>
         <div class="body">
           <div class="adv">
-            <div class="srow"><div class="val"><span class="cap">Cents</span><output id="cents" class="v num">0</output></div><div class="pmv"><button id="centUp" class="pm" aria-label="Up a cent"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="centDown" class="pm" aria-label="Down a cent"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div></div>
+            <div class="srow"><div class="val"><span class="cap">Cents</span><span class="v num"><output id="cents">0</output><small class="u">ct</small></span></div><div class="pmv"><button id="centUp" class="pm" aria-label="Up a cent"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="centDown" class="pm" aria-label="Down a cent"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div></div>
           </div>
-          <div class="srow"><button id="semis" class="val num" title="Back to the original key"><span class="cap">Pitch<svg class="i rs" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4"/></svg></span><span id="semiVal" class="v">0</span></button><div class="pmv"><button id="semiUp" class="pm" aria-label="Up a semitone"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="semiDown" class="pm" aria-label="Down a semitone"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div></div>
+          <div class="srow"><button id="semis" class="val num" title="Back to the original key"><span class="cap">Pitch<svg class="i rs" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4"/></svg></span><span class="v"><span id="semiVal">0</span><small class="u">st</small></span></button><div class="pmv"><button id="semiUp" class="pm" aria-label="Up a semitone"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="semiDown" class="pm" aria-label="Down a semitone"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div></div>
         </div>
         <button id="pitchMore" class="xp" aria-expanded="false" aria-label="More pitch settings" title="Fine tuning"><svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
       </div>
     </section>
     <section class="seg" id="metroSeg" aria-label="Metronome">
       <div class="panel">
+        <button class="chip" id="metroChip" aria-expanded="false" title="Tempo: show its controls"><span class="cap">Tempo</span><span class="v num"><span></span><small class="u">bpm</small></span></button>
         <div class="body">
           <div class="adv">
             <div class="arow"><span class="cap">Beats</span><div class="inset" id="meters"></div></div>
             <div class="arow"><button id="tap" data-key="tap" class="txt" title="Tap the tempo">Tap tempo</button><button id="follow" class="txt" aria-pressed="false" title="The click follows the speed: the tempo is the song's">Follow speed</button></div>
           </div>
-          <div class="srow"><div id="bpm" class="val num"><span class="cap" id="bpmCap">Tempo</span><span id="bpmVal" class="v">120</span></div><div class="pmv"><button id="bpmUp" class="pm" aria-label="Faster by 1 BPM"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="bpmDown" class="pm" aria-label="Slower by 1 BPM"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div><button id="metroOn" data-key="metro" class="ic" aria-pressed="false" title="Metronome on / off" aria-label="Metronome"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6l4 18H5zM12 15l5-8M7.5 15h9"/></svg></button></div>
+          <div class="srow"><div id="bpm" class="val num"><span class="cap" id="bpmCap">Tempo</span><span class="v"><span id="bpmVal">120</span><small class="u">bpm</small></span></div><div class="pmv"><button id="bpmUp" class="pm" aria-label="Faster by 1 BPM"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="bpmDown" class="pm" aria-label="Slower by 1 BPM"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div><button id="metroOn" data-key="metro" class="ic" aria-pressed="false" title="Metronome on / off" aria-label="Metronome"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6l4 18H5zM12 15l5-8M7.5 15h9"/></svg></button></div>
         </div>
         <button id="metroMore" class="xp" aria-expanded="false" aria-label="More metronome settings" title="Beats, tap tempo, follow the speed"><svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
       </div>
     </section>
-    <section class="seg player" aria-label="Player">
+    <section class="seg player" id="playerSeg" aria-label="Player">
       <div class="panel">
         <div class="pside"><button id="toStart" data-key="start" class="ic" title="Back to the start, or to A when looping" aria-label="Back to the start"><svg class="i" viewBox="0 0 24 24"><path d="M6 5v14M18 6l-8 6 8 6z"/></svg></button><span class="time num"><span id="now">0:00.0</span><small> / <span id="dur">0:00</span></small></span></div>
         <button id="play" title="Play / pause"><svg id="playIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
         <div class="pside end"><button id="setA" class="ab" title="Loop start here">A</button><button id="setB" class="ab" title="Loop end here">B</button><button id="loopOn" data-key="loop" class="ic" title="Loop between A and B" aria-pressed="false" aria-label="Loop"><svg class="i" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg></button></div>
+        <button id="loopChip" class="ic" aria-expanded="false" aria-pressed="false" title="Loop: show A, B and the loop switch" aria-label="Loop controls"><svg class="i" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg></button>
       </div>
     </section>
-    <section class="seg" aria-label="Speed">
+    <section class="seg" id="speedSeg" aria-label="Speed">
       <div class="panel">
+        <button class="chip" id="speedChip" aria-expanded="false" title="Speed: show its controls"><span class="cap">Speed</span><span class="v num"><span></span><small class="u">%</small></span></button>
         <div class="body">
-          <div class="srow"><button id="speed" class="val num" title="Back to 100 %"><span class="cap">Speed<svg class="i rs" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4"/></svg></span><span id="speedVal" class="v">100%</span></button><div class="pmv"><button id="speedUp" class="pm" aria-label="Faster by 1 %"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="speedDown" class="pm" aria-label="Slower by 1 %"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div><div class="inset" id="presets"></div></div>
+          <div class="srow"><button id="speed" class="val num" title="Back to 100 %"><span class="cap">Speed<svg class="i rs" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4"/></svg></span><span class="v"><span id="speedVal">100</span><small class="u">%</small></span></button><div class="pmv"><button id="speedUp" class="pm" aria-label="Faster by 1 %"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="speedDown" class="pm" aria-label="Slower by 1 %"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div><div class="inset" id="presets"></div></div>
         </div>
       </div>
     </section>
@@ -259,7 +354,13 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 .pop .line div{display:flex;gap:2px;padding:3px;background:var(--inset);border-radius:calc(var(--ctl-s)/2 + 3px)}
 .pop .line button{width:auto;min-width:0;min-height:var(--ctl-s);padding:0 12px;border-radius:calc(var(--ctl-s)/2);font-size:var(--fs-s);font-weight:600}
 .pop .line button:not([aria-pressed=true]):hover{background:var(--strip)}
+.pop .line.loops{padding-left:4px}.pop .line.loops>button{flex:1;min-width:0;justify-content:flex-start;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.pop .line.loops>button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 .pop .line.stack{flex-wrap:wrap;row-gap:6px}.pop .line.stack div{flex:1 0 100%}.pop .line.stack button{flex:1}
+/* On or off: a row with a switch at its end. */
+.pop .sw i{flex:none;width:30px;height:18px;border-radius:9px;background:var(--inset);position:relative}
+.pop .sw i::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .12s}
+.pop .sw[aria-checked=true] i{background:var(--accent)}
+.pop .sw[aria-checked=true] i::after{transform:translateX(12px);background:var(--accent-ink)}
 .pop .keys{font-size:var(--fs-s);padding-top:1px;padding-bottom:1px}
 .pop .keys button{min-width:var(--ctl-s);padding:0 8px;justify-content:center;white-space:nowrap}
 </style>

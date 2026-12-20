@@ -1,10 +1,10 @@
 {
-  "name": "Learnote",
-  "short_name": "Learnote",
+  "name": "Adagio",
+  "short_name": "Adagio",
   "description": "Learn a song by slowing it down: loop the hard parts and see the notes.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f4f5f7",
   "theme_color": "#1f4fe0",
-  "icons": [{ "src": "icon.svg?v=3", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+  "icons": [{ "src": "icon.svg?v=4", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }

@@ -1,2 +1,12 @@
 node_modules/
 .DS_Store
+Thumbs.db
+
+# Local tools and notes, not part of the app
+.claude/
+.agents/
+.vscode/
+.idea/
+TODO.md
+*.tmp.*
+*.log
