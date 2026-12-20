@@ -1805,7 +1805,8 @@ function renderNotes() {
   $("addMidi").classList.toggle("hidden", !recording || !!st.score);
   $("midi").classList.toggle("hidden", !st.score);
   [$("midiName").textContent, $("midiKind").textContent] = kindOf(st.score?.name ?? "");
-  $("midiName").title = st.score?.name ?? "";
+  if (st.score) $("midiKind").textContent ||= "Companion"; // a file with no extension
+  $("midiKind").title = st.score ? `Companion file: ${st.score.name}` : "";
   showProgress();
   roll.classList.toggle("hidden", !st.roll);
   wave.classList.toggle("hidden", !st.wave);

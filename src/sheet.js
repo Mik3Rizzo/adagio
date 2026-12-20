@@ -70,7 +70,36 @@ export function readSheet(bytes, division = 0) {
   return { score, midi: file.toBinary(), lookup: made.tickLookup, shift, scale, slack, hands, piano: staves.size > 0 };
 }
 
-let shown = null; // { page, el, api, cursor, heads, at }
+let shown = null; // { page, el, api, cursor, lit, stems, at }
+// The thin upright lines of a drawn line of music: stems among them.
+const uprights = new WeakMap();
+function thin(svg) {
+  if (!uprights.has(svg))
+    uprights.set(
+      svg,
+      [...svg.querySelectorAll(":scope > rect")].map((el) => ({ el, x: +el.getAttribute("x"), y: +el.getAttribute("y"), w: +el.getAttribute("width"), h: +el.getAttribute("height") })).filter((r) => r.w < 3 && r.h > r.w),
+    );
+  return uprights.get(svg);
+}
+/**
+ * Colours the stems of a beat's notes: alphaTab draws them outside the beat's
+ * group, so they are found by place, on a head's side and reaching it.
+ */
+function lightStems(id, colour) {
+  for (const g of shown.el.querySelectorAll(`g.b${id}`)) {
+    const heads = [...g.children].map((head) => /translate\(([-\d.]+)[ ,]+([-\d.]+)/.exec(head.getAttribute("transform") ?? "")).filter(Boolean);
+    for (const r of thin(g.ownerSVGElement))
+      if (heads.some(([, x, y]) => r.x > +x - 1 && r.x < +x + 13 && +y > r.y - 4 && +y < r.y + r.h + 4)) {
+        r.el.style.fill = colour;
+        shown.stems.push(r.el);
+      }
+  }
+}
+function unlight() {
+  shown.lit.textContent = "";
+  for (const stem of shown.stems) stem.style.fill = "";
+  shown.stems = [];
+}
 
 /**
  * Draws a read score in `el` (once: again only for another score), with a
@@ -86,12 +115,8 @@ export function showSheet(el, page, onBeat, look) {
   const cursor = document.createElement("i");
   cursor.className = "cursor";
   cursor.hidden = true;
-  const heads = document.createElement("div"); // a mark on each note head sounding
-  heads.className = "heads";
-  // Light ink is tinted by darkening, dark ink by lightening (see the CSS).
-  const [r, g, b] = look.ink.match(/\d+/g).map(Number);
-  el.dataset.ink = r + g + b > 382 ? "light" : "dark";
-  el.replaceChildren(paper, cursor, heads);
+  const lit = document.createElement("style"); // colours the notes sounding
+  el.replaceChildren(paper, cursor, lit);
   const api = new alphaTab.AlphaTabApi(paper, settings(look));
   // The tracks drawn: all of a score for one or two players, else the first.
   const tracks = page.score.tracks.length <= 2 ? page.score.tracks.map((t) => t.index) : [0];
@@ -103,7 +128,7 @@ export function showSheet(el, page, onBeat, look) {
     moveCursor(shown.tick);
   });
   api.renderScore(page.score, tracks);
-  shown = { page, el, api, cursor, heads, look: look.ink + look.muted, tracks: new Set(tracks), at: null, row: null, tick: null };
+  shown = { page, el, api, cursor, lit, stems: [], look: look.ink + look.muted, tracks: new Set(tracks), at: null, row: null, tick: null };
 }
 
 /** Takes the drawn score away. */
@@ -142,23 +167,29 @@ export function moveCursor(tick) {
   if (beat === shown.at) return;
   const bounds = beat && shown.api.boundsLookup?.findBeat(beat);
   if (!bounds) {
-    shown.heads.replaceChildren();
+    unlight();
     return void (shown.cursor.hidden = true);
   }
   shown.at = beat;
   // The note heads sounding now, on every staff.
   const beats = found.beatLookup?.highlightedBeats?.map((h) => h.beat) ?? [beat];
-  shown.heads.replaceChildren(
-    ...beats.flatMap((b) => (b === beat ? bounds : shown.api.boundsLookup.findBeat(b))?.notes ?? []).map(({ noteHeadBounds: n }) => {
-      const mark = document.createElement("i");
-      mark.style.cssText = `left:${n.x - 3}px;top:${n.y - 3}px;width:${n.w + 6}px;height:${n.h + 6}px`;
-      return mark;
-    }),
-  );
+  // Their notes, stems included, take their hand's colour (a piano's upper staff is the
+  // right hand). alphaTab draws each beat in groups of class "b<id>", and draws a line
+  // of music only once it is in view: a rule colours them whenever they are drawn.
+  unlight();
+  shown.lit.textContent = beats
+    .map((b) => {
+      const staff = b.voice.bar.staff;
+      const colour = `var(--${staff.track.staves.length === 2 ? (staff.index ? "left" : "right") : "accent"})`;
+      lightStems(b.id, colour);
+      return `#sheet g.b${b.id} [fill]:not([fill=none]){fill:${colour}}#sheet g.b${b.id} [stroke]:not([stroke=none]){stroke:${colour}}`;
+    })
+    .join("");
   const line = bounds.barBounds.masterBarBounds.visualBounds;
   const { cursor } = shown;
   cursor.hidden = false;
-  cursor.style.transform = `translate(${bounds.visualBounds.x}px, ${line.y}px)`;
+  const own = bounds.notes?.[0]?.noteHeadBounds; // the line runs through the beat's own heads
+  cursor.style.transform = `translate(${own ? own.x + own.w / 2 : bounds.visualBounds.x + 5}px, ${line.y}px)`;
   cursor.style.height = `${line.h}px`;
   showRow(bounds.barBounds.masterBarBounds.staffSystemBounds.realBounds);
 }
