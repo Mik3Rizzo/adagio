@@ -1,0 +1,7 @@
+# Conventions
+- No build, no installed dependencies: a library is a file in `vendor/`, credited in `README.md` with its licence.
+- Run: `python -m http.server 8000` (not `file://`). Check: `node --check` on changed `.js`, then by hand (demo notes appear, play, loop, speed, pitch, menu, 380 px, light and dark). No tests.
+- Served file changed: bump `CACHE` in `sw.js`; new served file: add to its `FILES`. `icon.svg` changed: bump `?v=` in `index.html` and `manifest.webmanifest`.
+- Copyrighted test songs are never committed: copies are `*.tmp.*`, deleted after the check.
+- alphaTab's credit in the drawn score stays visible (its terms): never hide, cover or crop it.
+- Ideas not done: `TODO.md` (ignored).
