@@ -6,4 +6,4 @@
 - The volume scales the song, the MIDI keyboard and the metronome, each with its own level (`st.mix`); Mute silences the song only. "Follow speed": BPM times speed; Tap undoes the speed.
 - Slow work runs inside `busy(text, work)`, which shows `#busy`.
 - The played piano's recordings come from `tambien.github.io/Piano` and are kept by the page in the `adagio-piano` cache; `sw.js` leaves that host alone.
-- MIDI keyboard (`listenKeys`, `strike`): a MIDI message is not a user gesture, so its sound needs one click on the page first; the context never sleeps while a keyboard is listened to, and each recording plays from its first sound (`from`), both to cut the delay.
+- MIDI keyboard (`listenKeys`, `strike`): a MIDI message is not a user gesture, so its sound needs one click on the page first; `st.keysIn` is on by default; the recordings load and the context stays awake only while a keyboard is connected, and each recording plays from its first sound (`from`), both to cut the delay.

@@ -183,7 +183,7 @@ const st = {
   roll: store.get("roll", true),
   rollDir: store.get("rollDir", "h") === "v" ? "v" : "h", // v: keys on the left, time across; h: keys along the bottom, notes fall
   sheet: store.get("sheet", true), // a score file's sheet music is shown, by the roll
-  keysIn: store.get("keysIn", false), // a MIDI keyboard is listened to
+  keysIn: store.get("keysIn", true), // a MIDI keyboard is listened to: on until turned off or refused
   wave: store.get("wave", true), // the waveform is shown (the whole-song strip always is)
   page: null, // a song made from a score file: the score read (sheet.js); a recording's is in `score`
   followPitch: store.get("followPitch", true),
@@ -230,7 +230,7 @@ async function wakeAudio() {
 function idleAudio() {
   clearTimeout(sleepTimer);
   // (Never while a MIDI keyboard is listened to: waking up would delay its first note.)
-  sleepTimer = setTimeout(() => !st.playing && !st.metro.on && !st.keysIn && st.ctx?.suspend(), 1500);
+  sleepTimer = setTimeout(() => !st.playing && !st.metro.on && !(st.keysIn && midiAccess?.inputs.size) && st.ctx?.suspend(), 1500);
 }
 
 async function loadIntoStretch() {
@@ -742,6 +742,7 @@ function onMidi({ data }) {
 }
 // The names of the keyboards heard, or why there are none.
 const keysState = () => (!midiAccess ? "" : [...midiAccess.inputs.values()].map((input) => input.name).join(", ") || "None connected");
+let keysName = store.get("keysName", ""); // the keyboard last heard: named in the menu while it is off too
 async function listenKeys(on) {
   store.set("keysIn", (st.keysIn = on));
   if (!on) {
@@ -756,10 +757,11 @@ async function listenKeys(on) {
   }
   const bind = () => {
     for (const input of midiAccess?.inputs.values() ?? []) input.onmidimessage = onMidi;
+    if (midiAccess?.inputs.size) store.set("keysName", (keysName = keysState()));
+    if (midiAccess?.inputs.size) ensureAudio().then(loadGrand); // ready for the first key; nothing is fetched with no keyboard
   };
   bind();
   midiAccess.onstatechange = bind; // a keyboard plugged in later
-  ensureAudio().then(loadGrand); // ready for the first key
 }
 
 let colors = {};
@@ -1384,13 +1386,13 @@ function drawFalling(now) {
 // The whole-song strip doesn't follow the play head: it is painted again
 // only when the view, the loop or its size changes.
 let overKey = null;
-// With the waveform hidden it has the times along its top and the play head.
+// With the waveform hidden it has the times along its top, the markers and the play head.
 function drawOver(now) {
   const { c, w, h, fresh } = size(over);
   const v1 = tAt(viewWidth());
   const top = st.wave ? 0 : RULER;
   const head = st.wave || !st.duration ? -1 : Math.round((now / st.duration) * w);
-  const key = `${w}|${h}|${themeVersion}|${songVersion}|${st.view.start}|${v1}|${st.loop.a}|${st.loop.b}|${top}|${head}`;
+  const key = `${w}|${h}|${themeVersion}|${songVersion}|${st.view.start}|${v1}|${st.loop.a}|${st.loop.b}|${top}|${head}|${top ? st.marks.map((m) => m.t + (m.label ?? "")).join() : ""}`;
   if (key === overKey && !fresh) return;
   overKey = key;
   c.drawImage(layer("over", w, h, `${songVersion}|${top}`, (o) => drawOverLayer(o, w, h, top)), 0, 0, w, h);
@@ -1401,6 +1403,22 @@ function drawOver(now) {
     c.globalAlpha = 0.35;
     c.fillRect(sx(st.loop.a), top, sx(st.loop.b) - sx(st.loop.a), h - top);
     c.globalAlpha = 1;
+  }
+  if (top) {
+    // The markers, as on the waveform.
+    c.font = "bold 11px system-ui, sans-serif";
+    c.textBaseline = "middle";
+    st.marks.forEach((m, i) => {
+      const x = Math.round(sx(m.t));
+      c.fillStyle = colors.muted;
+      c.fillRect(x, top, 1.5, h - top);
+      const label = m.label || String(i + 1);
+      c.beginPath();
+      c.roundRect(x, 2, c.measureText(label).width + 10, top - 4, 4);
+      c.fill();
+      c.fillStyle = colors.panel;
+      c.fillText(label, x + 5, top / 2);
+    });
   }
   if (head >= 0) {
     c.fillStyle = colors.ink;
@@ -1573,13 +1591,28 @@ const overSeek = (e) => {
   setView(t - viewWidth() / st.view.pps / 2, st.view.pps);
   st.follow = false;
 };
+// With the waveform hidden the strip also sets the instant: a press on its times
+// (dragged along them too) or a click below them; a marker's label jumps to it.
+const overTime = (e) => {
+  const mark = e.offsetY < RULER && st.marks.find((m) => Math.abs(e.offsetX - (m.t / st.duration) * over.clientWidth - 10) <= 14);
+  return mark ? mark.t : (e.offsetX / over.clientWidth) * st.duration;
+};
 over.addEventListener("pointerdown", (e) => {
-  overDrag = true;
+  if (!st.duration || e.button) return;
+  overDrag = { x: e.offsetX, times: !st.wave && e.offsetY < RULER, moved: false };
   over.setPointerCapture(e.pointerId);
-  overSeek(e);
+  overDrag.times ? seek(overTime(e)) : overSeek(e);
 });
-over.addEventListener("pointermove", (e) => overDrag && overSeek(e));
-over.addEventListener("pointerup", () => (overDrag = false));
+over.addEventListener("pointermove", (e) => {
+  if (!overDrag) return;
+  if (Math.abs(e.offsetX - overDrag.x) > 3) overDrag.moved = true;
+  if (!overDrag.times) overSeek(e);
+  else if (overDrag.moved) seek((e.offsetX / over.clientWidth) * st.duration);
+});
+over.addEventListener("pointerup", (e) => {
+  if (overDrag && !st.wave && !overDrag.times && !overDrag.moved) seek(overTime(e));
+  overDrag = false;
+});
 
 const rowAt = (y) => {
   const row = roll.clientHeight / (rollRange.high - rollRange.low + 1);
@@ -2165,7 +2198,7 @@ function moreMenu(view = "main") {
           loopReady() || st.marks.length ? `<h3>Loop and markers</h3>` : "",
           loopReady() ? `<button data-act="clearLoop">Clear the loop</button>` : "",
           st.marks.length ? `<button data-act="clearMarks">Clear the markers</button>` : "",
-          navigator.requestMIDIAccess ? `<button class="sw" role="switch" data-act="keysIn" aria-checked="${st.keysIn}" title="Play along on a MIDI keyboard: its keys light up here and sound as a grand piano${st.keysIn ? `. ${text(keysState())}` : ""}">MIDI keyboard<i></i></button>` : "",
+          navigator.requestMIDIAccess ? `<button class="sw" role="switch" data-act="keysIn" aria-checked="${st.keysIn}" title="Play along on a MIDI keyboard: its keys light up here and sound as a grand piano${st.keysIn ? `. ${text(keysState())}` : ""}"><span>MIDI keyboard${(st.keysIn && keysState()) || keysName ? `<br><small class="ver">${text((st.keysIn && keysState()) || keysName)}</small>` : ""}</span><i></i></button>` : "",
           `<h3>Save</h3>`,
           st.notes.length ? `<button data-act="midi">Notes, as MIDI</button>` : "",
           page()?.xml ? `<button data-act="xml">Sheet, as MusicXML</button>` : "",
