@@ -2,7 +2,7 @@
 
 <p align="center"><b>Slow it down. Loop it. Learn it.</b></p>
 
-<p align="center">A practice player for learning songs, in your browser.<br>Nothing is uploaded.</p>
+<p align="center">A practice player for learning songs, in your browser.</p>
 
 <p align="center">
   <a href="https://adagio-music.vercel.app"><img src="https://img.shields.io/badge/Open_Adagio-3b63e6?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjIuNCAzIDI0IDI0Ij48cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0xOC4zNiAxMi4yM0E3LjQgNS42LTIyIDEgMCA0LjY0IDE3Ljc3IDcuNCA1LjYtMjIgMSAwIDE4LjM2IDEyLjIzWk0xNS43NiAxMS42OEE1LjQgMi41LTM4IDEgMCA3LjI0IDE4LjMyIDUuNCAyLjUtMzggMSAwIDE1Ljc2IDExLjY4WiIgZmlsbD0iI2ZmZiIvPjxwYXRoIGQ9Ik0xNy40IDEzLjlWMTkuNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8%2BPGNpcmNsZSBjeD0iMjIuNiIgY3k9IjEzLjYiIHI9IjEuOSIgZmlsbD0iI2ZmZiIvPjxjaXJjbGUgY3g9IjIyLjYiIGN5PSIxOS44IiByPSIxLjkiIGZpbGw9IiNmZmYiLz48L3N2Zz4%3D" alt="Open Adagio"></a>
