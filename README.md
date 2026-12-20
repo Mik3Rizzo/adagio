@@ -19,6 +19,7 @@
 - **Follow the sheet music**, with a cursor on the note being played.
 - **See the notes** on a piano roll, one hand at a time if you like.
 - **Change the key** to suit your voice or tuning.
+- **Play along** on a MIDI keyboard: your keys show beside the song's, with a grand piano sound.
 - **Keep time** with a metronome at the song's own tempo.
 
 Your songs, loop and markers are remembered, and it works offline.
@@ -49,3 +50,6 @@ Built on:
 - [alphaTab](https://alphatab.net) (MPL 2.0): sheet music and tablature
 - [Bravura](https://github.com/steinbergmedia/bravura), Copyright (c) Steinberg Media Technologies GmbH (SIL OFL 1.1): the music font
 - [Libre Bodoni](https://github.com/impallari/Libre-Bodoni) by Pablo Impallari and Rodrigo Fuenzalida (SIL OFL 1.1): the lettering
+- [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano) by Alexander Holm (CC BY 3.0), as prepared for [Tone.js Piano](https://github.com/tambien/Piano): the piano you play
+
+The libraries and the piano's recordings are loaded from their public hosts, not kept in this repository.

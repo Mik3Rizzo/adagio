@@ -5,7 +5,7 @@
 // recording, played and looped like any MIDI file's, and the app says where
 // the cursor is.
 
-import * as alphaTab from "../vendor/alphaTab.min.mjs";
+import * as alphaTab from "https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.9.0/dist/alphaTab.min.mjs";
 
 // `look`: the app's colours, as CSS "rgb(r, g, b)", to draw the score in:
 // { ink, muted }. Its text is set in the app's own font.
@@ -28,7 +28,7 @@ const settings = (look) => {
   s.core.includeNoteBounds = true; // where each note head is, to light the ones sounding
   s.core.useWorkers = false; // drawn here: a score is a few pages
   s.core.enableLazyLoading = true; // only the lines in view are drawn; all are laid out, so every beat has its place
-  s.core.smuflFontSources = new Map([[alphaTab.FontFileFormat.Woff2, new URL("../vendor/Bravura.woff2", import.meta.url).href]]);
+  s.core.smuflFontSources = new Map([[alphaTab.FontFileFormat.Woff2, "https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.9.0/dist/font/Bravura.woff2"]]);
   s.player.playerMode = alphaTab.PlayerMode.Disabled; // the app plays
   return s;
 };

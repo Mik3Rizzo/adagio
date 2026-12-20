@@ -1,5 +1,5 @@
 # Conventions
-- No build, no installed dependencies: a library is a file in `vendor/`, credited in `README.md` with its licence.
+- No build, no installed dependencies, nothing heavy in the repo: a library is its published file at a pinned version on jsDelivr (URL in the importing file), credited in `README.md` with its licence; `sw.js` keeps it in `adagio-libs`. `vendor/` holds only what has no public copy.
 - Run: `python -m http.server 8000` (not `file://`). Check: `node --check` on changed `.js`, then by hand (demo notes appear, play, loop, speed, pitch, menu, 380 px, light and dark). No tests.
 - Served file changed: bump `CACHE` in `sw.js`; new served file: add to its `FILES`. `icon.svg` changed: bump `?v=` in `index.html` and `manifest.webmanifest`.
 - Copyrighted test songs are never committed: copies are `*.tmp.*`, deleted after the check.

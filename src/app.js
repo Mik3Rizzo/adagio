@@ -1,7 +1,9 @@
 // Adagio: a practice player for learning a song by slowing it down.
 // Audio: Signalsmith Stretch (MIT) in an AudioWorklet does speed, pitch and
 // the A–B loop on the decoded song. Notes: notes-worker.js (Basic Pitch).
-import SignalsmithStretch from "../vendor/signalsmith-stretch.mjs";
+// Third-party code is not kept here: each library is its published file, at a pinned
+// version, from a public host (jsDelivr), and sw.js keeps it for offline use.
+const STRETCH = "https://cdn.jsdelivr.net/npm/signalsmith-stretch@1.3.2/SignalsmithStretch.mjs";
 import { isBlackKey, minFramesFor, RATE } from "./notes.js";
 import { assignHands } from "./hands.js";
 import { handsFromTracks, isMidi, readMidi } from "./score.js";
@@ -180,6 +182,8 @@ const st = {
   roll: store.get("roll", true),
   rollDir: store.get("rollDir", "h") === "v" ? "v" : "h", // v: keys on the left, time across; h: keys along the bottom, notes fall
   sheet: store.get("sheet", true), // a score file's sheet music is shown, by the roll
+  keysIn: store.get("keysIn", false), // a MIDI keyboard is listened to
+  keysSound: store.get("keysSound", true), // and its notes are sounded here
   wave: store.get("wave", true), // the waveform is shown (the whole-song strip always is)
   page: null, // a song made from a score file: the score read (sheet.js); a recording's is in `score`
   followPitch: store.get("followPitch", true),
@@ -195,7 +199,8 @@ async function ensureAudio() {
   st.ready = (async () => {
     const ctx = new AudioContext({ latencyHint: "interactive" });
     st.ctx = ctx;
-    SignalsmithStretch.moduleUrl = new URL("../vendor/signalsmith-stretch.mjs", import.meta.url).href;
+    const { default: SignalsmithStretch } = await import(STRETCH);
+    SignalsmithStretch.moduleUrl = STRETCH;
     const stretch = await SignalsmithStretch(ctx);
     st.out = ctx.createGain();
     st.clicks = ctx.createGain();
@@ -222,7 +227,7 @@ async function wakeAudio() {
 }
 function idleAudio() {
   clearTimeout(sleepTimer);
-  sleepTimer = setTimeout(() => !st.playing && !st.metro.on && st.ctx?.suspend(), 1500);
+  sleepTimer = setTimeout(() => !st.playing && !st.metro.on && !played.size && st.ctx?.suspend(), 1500);
 }
 
 async function loadIntoStretch() {
@@ -613,6 +618,133 @@ const roll = $("roll");
 const over = $("over");
 const RULER = 22;
 const KEYS_W = 44;
+/* ---------- A MIDI keyboard ---------- */
+
+// The keys held on a connected MIDI keyboard: key -> its sound (null when silent).
+// They light the keyboard in the user's colour and sound as `tones` does.
+const played = new Map();
+let midiAccess = null;
+let pedal = false;
+const pedalled = new Set(); // keys let go while the pedal is down
+let cycle = null; // one period of WAVE, looped at the note's rate
+
+// A grand piano for the keys played: the Salamander Grand Piano's recordings (a Yamaha C5,
+// by Alexander Holm, CC BY 3.0), every third key at a soft and a loud touch, fetched from
+// the Tone.js Piano project's site when a keyboard is first listened to and kept by the
+// browser from then on. Until a key's recording has come, or if none can, WAVE sounds.
+const PIANO = "https://tambien.github.io/Piano/audio/";
+const TOUCH = [5, 12]; // the recordings' loudness levels used, of 16: soft, loud
+const grand = [new Map(), new Map()]; // per touch: recorded key -> AudioBuffer
+let grandAsked = false;
+async function loadGrand() {
+  if (grandAsked) return;
+  grandAsked = true;
+  const kept = await caches?.open("adagio-piano").catch(() => null);
+  // Recorded keys: A0, C1, D#1, F#1, A1 ... C8, from the middle of the keyboard outward.
+  const keys = Array.from({ length: 30 }, (_, i) => 21 + 3 * i).sort((a, b) => Math.abs(a - 60) - Math.abs(b - 60));
+  for (const [touch, level] of TOUCH.entries())
+    for (const key of keys) {
+      const url = `${PIANO}${["C", "", "", "Ds", "", "", "Fs", "", "", "A"][key % 12]}${Math.floor(key / 12) - 1}v${level}.mp3`;
+      try {
+        let answer = await kept?.match(url);
+        if (!answer) {
+          answer = await fetch(url);
+          if (!answer.ok) throw new Error(answer.status);
+          kept?.put(url, answer.clone());
+        }
+        grand[touch].set(key, await st.ctx.decodeAudioData(await answer.arrayBuffer()));
+      } catch {
+        return void (grandAsked = false); // offline or gone: asked for again next time
+      }
+    }
+}
+// The recording for a key at a touch: the nearest recorded key's, of the touch that has it.
+function recorded(key, velocity) {
+  const near = 21 + 3 * Math.round((clamp(key, 21, 108) - 21) / 3);
+  const touch = velocity < 72 ? 0 : 1;
+  const buffer = grand[touch].get(near) ?? grand[1 - touch].get(near);
+  return buffer && { buffer, rate: 2 ** ((key - near) / 12) };
+}
+
+function strike(key, velocity) {
+  letGo(key, true);
+  let voice = null;
+  const sample = st.keysSound && st.ctx && recorded(key, velocity);
+  if (sample) {
+    const { ctx } = st;
+    const source = new AudioBufferSourceNode(ctx, { buffer: sample.buffer, playbackRate: sample.rate });
+    const gain = ctx.createGain();
+    gain.gain.value = (0.25 + 0.75 * (velocity / 127) ** 2) * (st.volume / 100);
+    source.connect(gain).connect(ctx.destination);
+    source.start();
+    voice = { source, gain, damp: 0.12 };
+  } else if (st.keysSound && st.ctx) {
+    const { ctx } = st;
+    cycle ??= (() => {
+      const buffer = new AudioBuffer({ length: 2048, sampleRate: ctx.sampleRate, numberOfChannels: 1 });
+      buffer.copyToChannel(WAVE.subarray(0, 2048), 0);
+      return buffer;
+    })();
+    const source = new AudioBufferSourceNode(ctx, { buffer: cycle, loop: true, playbackRate: (440 * 2 ** ((key - 69) / 12) * 2048) / ctx.sampleRate });
+    const gain = ctx.createGain();
+    const level = (velocity / 127) ** 1.5 * 0.25 * (st.volume / 100);
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(level, ctx.currentTime + 0.005);
+    gain.gain.setTargetAtTime(level * 0.3, ctx.currentTime + 0.005, 1.25); // fading as a held string does
+    source.connect(gain).connect(ctx.destination);
+    source.start();
+    voice = { source, gain };
+  }
+  played.set(key, voice);
+  draw();
+}
+function letGo(key, now = false) {
+  if (!played.has(key)) return;
+  if (pedal && !now) return void pedalled.add(key);
+  const voice = played.get(key);
+  if (voice) {
+    const at = st.ctx.currentTime;
+    voice.gain.gain.cancelScheduledValues(at);
+    voice.gain.gain.setTargetAtTime(0, at, voice.damp ?? 0.03);
+    voice.source.stop(at + 1);
+  }
+  played.delete(key);
+  pedalled.delete(key);
+  if (!played.size) idleAudio();
+  draw();
+}
+function onMidi({ data }) {
+  const [status, a, b] = data;
+  const kind = status & 0xf0;
+  if (kind === 0x90 && b > 0) wakeAudio().then(() => strike(a, b));
+  else if (kind === 0x80 || kind === 0x90) letGo(a);
+  else if (kind === 0xb0 && a === 64) {
+    pedal = b >= 64;
+    if (!pedal) for (const key of [...pedalled]) letGo(key);
+  }
+}
+// The names of the keyboards heard, or why there are none.
+const keysState = () => (!midiAccess ? "" : [...midiAccess.inputs.values()].map((input) => input.name).join(", ") || "None connected");
+async function listenKeys(on) {
+  store.set("keysIn", (st.keysIn = on));
+  if (!on) {
+    for (const input of midiAccess?.inputs.values() ?? []) input.onmidimessage = null;
+    for (const key of [...played.keys()]) letGo(key, true);
+    return void (midiAccess = null);
+  }
+  try {
+    midiAccess = await navigator.requestMIDIAccess();
+  } catch {
+    return void store.set("keysIn", (st.keysIn = false)); // refused
+  }
+  const bind = () => {
+    for (const input of midiAccess?.inputs.values() ?? []) input.onmidimessage = onMidi;
+  };
+  bind();
+  midiAccess.onstatechange = bind; // a keyboard plugged in later
+  ensureAudio().then(loadGrand); // ready for the first key
+}
+
 let colors = {};
 let rollRange = { low: 48, high: 72 };
 let hoverKey = null;
@@ -910,7 +1042,7 @@ const HAND = { L: "left", R: "right" };
 // How long before a key is struck again it goes dark, in the song's time:
 // a moment at any speed, so a repeated note is seen as two.
 const restrike = () => 0.07 * st.rate;
-const keyLight = (k, sounding) => (sounding.has(k) ? colors[sounding.get(k)] : k === hoverKey ? colors["hover-key"] : null);
+const keyLight = (k, sounding) => (played.has(k) ? colors.accent : sounding.has(k) ? colors[sounding.get(k)] : k === hoverKey ? colors["hover-key"] : null);
 
 // The vertical piano roll: its notes' layer, then the play head and the
 // keyboard, which lights the keys being played.
@@ -1946,7 +2078,7 @@ const ABOUT = `<p><b>Adagio ${VERSION}</b><br>A practice player for learning son
 <p class="dim">Copyright (C) 2026 Michele Rizzo. Free software under the GNU AGPL 3.0.</p>
 <a href="https://github.com/Mik3Rizzo/adagio" target="_blank" rel="noopener">Source code</a>
 <a href="https://ko-fi.com/michelerizzo" target="_blank" rel="noopener">Buy me a coffee on Ko-fi</a>
-<p class="dim">Built on Signalsmith Stretch, Basic Pitch, ONNX Runtime Web, alphaTab, Bravura and Libre Bodoni.</p>`;
+<p class="dim">Built on Signalsmith Stretch, Basic Pitch, ONNX Runtime Web, alphaTab, Bravura, Libre Bodoni and the Salamander Grand Piano.</p>`;
 function moreMenu(view = "main") {
   const html =
     view === "about"
@@ -1968,6 +2100,8 @@ function moreMenu(view = "main") {
           loopReady() || st.marks.length ? `<h3>Loop and markers</h3>` : "",
           loopReady() ? `<button data-act="clearLoop">Clear the loop</button>` : "",
           st.marks.length ? `<button data-act="clearMarks">Clear the markers</button>` : "",
+          navigator.requestMIDIAccess ? `<h3>MIDI keyboard</h3><button class="sw" role="switch" data-act="keysIn" aria-checked="${st.keysIn}" title="Play along on a MIDI keyboard: its keys light up here">Listen to it<i></i></button>` : "",
+          st.keysIn ? `<button class="sw" role="switch" data-act="keysSound" aria-checked="${st.keysSound}" title="For a keyboard with no sound of its own">Play its sound<i></i></button><p class="dim">${text(keysState())}</p>` : "",
           `<h3>Save</h3>`,
           st.notes.length ? `<button data-act="midi">Notes, as MIDI</button>` : "",
           page()?.xml ? `<button data-act="xml">Sheet, as MusicXML</button>` : "",
@@ -1980,6 +2114,8 @@ function moreMenu(view = "main") {
     if (d.back !== undefined) return (capturing = null), moreMenu();
     if (d.act === "keys") return moreMenu("keys");
     if (d.act === "about") return showAbout();
+    if (d.act === "keysIn") return listenKeys(!st.keysIn).then(() => moreMenu());
+    if (d.act === "keysSound") store.set("keysSound", (st.keysSound = !st.keysSound));
     if (d.bind) return (capturing = capturing === d.bind ? null : d.bind), moreMenu("keys");
     if (d.act === "keysReset") return (capturing = null), setKeys(defaultKeys()), render(), moreMenu("keys");
     if (d.roll) store.set("rollDir", (st.rollDir = d.roll)), renderNotes();
@@ -2264,3 +2400,6 @@ if (window.claude?.use) {
 } else if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
+
+// The MIDI keyboard listened to last time (the browser remembers the permission).
+if (st.keysIn && navigator.requestMIDIAccess) listenKeys(true);

@@ -43,6 +43,10 @@
         "text": "Follow the sheet music or tablature, with the notes being played highlighted"
       },
       {
+        "area": "MIDI Keyboard",
+        "text": "Connect a MIDI keyboard and see the keys you play beside the song's, with a grand piano sound"
+      },
+      {
         "area": "Metronome",
         "text": "Keep time at the song's own tempo, with tap tempo and follow speed"
       },

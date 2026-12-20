@@ -13,11 +13,11 @@
 //            heard, they are placed on it and sent in place of the notes found
 //   ←      { type: "notes", ..., score: { shift, heard, fit } }  then
 //   ←      { type: "error", message }
-import * as ort from "../vendor/ort.wasm.bundle.min.mjs";
+import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.bundle.min.mjs";
 import { createGrid, notesInPart, notesInSeconds, partCount, partNeeds, tempoOf, WINDOW, windowStart } from "./notes.js";
 import { alignScore } from "./score.js";
 
-ort.env.wasm.wasmPaths = { wasm: new URL("../vendor/ort-wasm-simd-threaded.wasm", import.meta.url).href };
+ort.env.wasm.wasmPaths = { wasm: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm" };
 ort.env.wasm.numThreads = 1;
 
 const BATCH = 4;
