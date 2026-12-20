@@ -5,3 +5,4 @@
 - Copyrighted test songs are never committed: copies are `*.tmp.*`, deleted after the check.
 - alphaTab's credit in the drawn score stays visible (its terms): never hide, cover or crop it.
 - Ideas not done: `TODO.md` (ignored).
+- Release: version in `VERSION` (`src/app.js`) and the version button in `README.md` (label and changelog link), notes in `changelog/X.Y.Z.json`, tag `vX.Y.Z`, subject `chore(release): vX.Y.Z`; `main` is the bump branch.
