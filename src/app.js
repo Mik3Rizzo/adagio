@@ -2277,6 +2277,8 @@ function pick(accept = SONGS) {
   $("file").click();
 }
 on("open", () => openMenu());
+// The empty part of the song box opens a song too.
+$("open").parentElement.addEventListener("click", (e) => e.target === e.currentTarget && $("open").click());
 // A song that is a companion file alone gets its recording: the file stays, as the recording's companion.
 let wanted = null;
 let soloNext = false;
