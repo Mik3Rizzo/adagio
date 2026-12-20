@@ -11,6 +11,10 @@
         "text": "Change the key by semitones and cents"
       },
       {
+        "area": "Player",
+        "text": "Set separate volumes for the song, the MIDI keyboard and the metronome"
+      },
+      {
         "area": "Loop",
         "text": "Loop a passage between A and B, snapping to bars when the song has them"
       },
@@ -39,12 +43,20 @@
         "text": "Open a companion file on its own and play it without a recording, or add the recording later"
       },
       {
+        "area": "Companion Files",
+        "text": "Remove the recording or the companion file from the song box"
+      },
+      {
         "area": "Sheet Music",
         "text": "Follow the sheet music or tablature, with the notes being played highlighted"
       },
       {
         "area": "MIDI Keyboard",
         "text": "Connect a MIDI keyboard and see the keys you play beside the song's, with a grand piano sound"
+      },
+      {
+        "area": "MIDI Keyboard",
+        "text": "Notes you play correctly light up in the piano roll"
       },
       {
         "area": "Metronome",
