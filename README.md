@@ -46,15 +46,14 @@ any static host (Vercel, Netlify, GitHub Pages).
 
 ## Credits
 
-Adagio stands on these open source projects:
+Copyright (C) 2026 [Michele Rizzo](https://github.com/Mik3Rizzo). Free software under the
+[GNU AGPL 3.0](LICENSE): use it, change it and share it, as long as your
+version stays open under the same licence.
+
+Adagio stands on these open source projects, each under its own licence:
 
 - [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) (MIT): speed and pitch
 - [Basic Pitch](https://github.com/spotify/basic-pitch) by Spotify (Apache 2.0): finding the notes
 - [ONNX Runtime Web](https://onnxruntime.ai) (MIT): running the model
 - [alphaTab](https://alphatab.net) (MPL 2.0): sheet music and tablature
 - [Bravura](https://github.com/steinbergmedia/bravura), Copyright (c) Steinberg Media Technologies GmbH ([SIL OFL 1.1](https://openfontlicense.org)): the music font
-
-## License
-
-[MIT](LICENSE) © [Michele Rizzo](https://github.com/Mik3Rizzo). The bundled libraries in
-`vendor/` keep their own licences, listed above.
