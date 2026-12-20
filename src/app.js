@@ -132,9 +132,9 @@ function bindKey(id, key) {
 
 const PRESETS = [0.2, 0.35, 0.5, 0.7, 1, 1.1];
 const LEVELS = [
-  { id: "fewer", label: "Fewer", onset: 0.65, frame: 0.4, min: 0.12 },
-  { id: "normal", label: "Normal", onset: 0.5, frame: 0.3, min: 0.1277 },
-  { id: "more", label: "More", onset: 0.35, frame: 0.22, min: 0.07 },
+  { id: "fewer", label: "Low", title: "Only the notes heard clearly: fewer wrong notes, some quiet ones missed", onset: 0.65, frame: 0.4, min: 0.12 },
+  { id: "normal", label: "Normal", title: "The best fit for most recordings", onset: 0.5, frame: 0.3, min: 0.1277 },
+  { id: "more", label: "High", title: "Quiet notes too: fewer missed, some wrong ones added", onset: 0.35, frame: 0.22, min: 0.07 },
 ];
 
 const st = {
@@ -164,6 +164,7 @@ const st = {
   muted: false,
   notes: [], // the notes shown, sorted by start: `all`, or one hand's
   all: [], // every note of the song
+  alone: null, // a companion file that is the song itself: { notes, name, bars, page, division, bytes }
   hands: "both", // the hands shown and, of a MIDI file's notes, heard: "both", "L" or "R"
   bpmMine: false, // the tempo was set by the user for this song (else read or heard)
   bars: [], // where the bars start, in seconds, when a MIDI file says
@@ -177,7 +178,7 @@ const st = {
   score: null, // { name, notes, bars, hands }: the song's score, when one was added
   placed: null, // how the worker placed it: { shift, heard, fit, bars }
   roll: store.get("roll", true),
-  rollDir: store.get("rollDir", "v") === "h" ? "h" : "v", // v: keys on the left, time across; h: keys along the bottom, notes fall
+  rollDir: store.get("rollDir", "h") === "v" ? "v" : "h", // v: keys on the left, time across; h: keys along the bottom, notes fall
   sheet: store.get("sheet", true), // a score file's sheet music is shown, by the roll
   wave: store.get("wave", true), // the waveform is shown (the whole-song strip always is)
   page: null, // a song made from a score file: the score read (sheet.js); a recording's is in `score`
@@ -396,6 +397,8 @@ async function companion(raw, name) {
 const knowsHands = (notes) => handsFromTracks(notes) || (notes.length > 0 && notes.every((n) => n.hand));
 const openFile = (file) => file && busy(`Opening ${file.name}\u2026`, () => readFile(file));
 async function readFile(file) {
+  const alone = wanted; // set by "+ Song": this file is that companion's recording
+  wanted = null;
   // A MIDI file is a score for the recording that is open, or with none
   // (the demo, or another MIDI file) the song itself.
   const start = new Uint8Array(await file.slice(0, 16).arrayBuffer());
@@ -412,6 +415,8 @@ async function readFile(file) {
         await new Promise((done) => setTimeout(done)); // the status shows before the work
         if (!knowsHands(notes)) assignHands(notes);
         await setSong(tones(notes, notes.reduce((most, n) => Math.max(most, n.ring), 0) + 1), file.name, `${file.name}|${file.size}`, null, notes, bars, page);
+        st.alone = { notes, name: file.name, bars, page, division, bytes };
+        renderNotes();
         setBpm(bpm, true);
       }
     } catch (error) {
@@ -431,6 +436,10 @@ async function readFile(file) {
     const decoder = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100);
     const buffer = await decoder.decodeAudioData(data);
     await setSong(buffer, file.name, `${file.name}|${file.size}`, hash);
+    if (alone) {
+      setScore(alone.notes, alone.name, alone.bars, alone.page, alone.division);
+      if (hash) kept.put("midis", hash, { name: alone.name, bytes: alone.bytes });
+    }
     if (hash) {
       remember(hash, file);
       // The MIDI file it had last time.
@@ -462,8 +471,15 @@ async function busy(text, work) {
   }
 }
 
+// A file's name without its extension, and its kind for the badge beside it.
+function kindOf(name) {
+  const dot = /\.([a-z0-9]+)$/i.exec(name);
+  if (!dot) return [name, ""];
+  const ext = dot[1].toLowerCase();
+  return [name.slice(0, dot.index), ext === "mid" || ext === "midi" ? "MIDI" : ["musicxml", "mxl", "xml"].includes(ext) ? "MusicXML" : ext.toUpperCase()];
+}
 function setStatus(name, meta) {
-  $("fname").textContent = name;
+  [$("fname").textContent, $("fkind").textContent] = kindOf(name);
   $("fname").title = meta ? `${name} · ${meta}` : name;
 }
 
@@ -484,6 +500,7 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
   st.pos = 0;
   st.score = null;
   st.midi = !!notes;
+  st.alone = null; // a companion file opened alone: set by its opener
   // The mono mix, and its peaks per block for the waveform.
   const n = buffer.length;
   const mono = new Float32Array(n);
@@ -1547,7 +1564,6 @@ function setHands(hands) {
   if (st.midi || st.source === "midi") loadSound();
   else renderNotes();
 }
-$("hands").addEventListener("click", (e) => e.target.dataset.hands && setHands(e.target.dataset.hands));
 
 function notesAction() {
   st.roll = !st.roll;
@@ -1783,13 +1799,13 @@ function renderNotes() {
   // Song or MIDI: a choice once the song has both.
   $("source").classList.toggle("hidden", !(st.score && st.placed));
   for (const b of $("source").children) b.setAttribute("aria-pressed", String(b.dataset.source === st.source));
-  $("hands").classList.toggle("hidden", !hasHands());
-  for (const b of $("hands").children) b.setAttribute("aria-pressed", String(b.dataset.hands === st.hands));
+  $("addSong").classList.toggle("hidden", !(st.midi && st.alone));
   // The song's MIDI file, or the way to add one to a recording.
   const recording = !!st.buffer && st.key !== "demo" && !st.midi;
   $("addMidi").classList.toggle("hidden", !recording || !!st.score);
   $("midi").classList.toggle("hidden", !st.score);
-  $("midiName").textContent = $("midiName").title = st.score?.name ?? "";
+  [$("midiName").textContent, $("midiKind").textContent] = kindOf(st.score?.name ?? "");
+  $("midiName").title = st.score?.name ?? "";
   showProgress();
   roll.classList.toggle("hidden", !st.roll);
   wave.classList.toggle("hidden", !st.wave);
@@ -1867,8 +1883,12 @@ function render() {
 
 const pop = $("pop");
 let popAnchor = null;
-function openPop(anchor, html, onPick) {
+// `wide`: a panel in the middle of the page, for reading, in place of a menu under its button.
+function openPop(anchor, html, onPick, wide = false) {
+  pop.classList.toggle("wide", wide);
+  popAnchor?.removeAttribute("aria-expanded");
   popAnchor = anchor;
+  anchor.setAttribute("aria-expanded", "true");
   pop.innerHTML = html;
   pop.classList.remove("hidden");
   const r = anchor.getBoundingClientRect();
@@ -1885,6 +1905,7 @@ function openPop(anchor, html, onPick) {
 function closePop(e) {
   if (e && pop.contains(e.target)) return document.addEventListener("pointerdown", closePop, { once: true, capture: true });
   pop.classList.add("hidden");
+  popAnchor?.removeAttribute("aria-expanded");
   capturing = null;
   // Closed by its own button: the click that follows must not open it again.
   const anchor = popAnchor;
@@ -1896,21 +1917,53 @@ const meterName = (b) => (b === 6 ? "6/8" : b + "/4");
 
 // A row that turns one thing on or off.
 const sw = (id, label, on) => `<button class="sw" role="switch" data-show="${id}" aria-checked="${on}">${label}<i></i></button>`;
+// The release's notes (changelog/<version>.json), read when first asked for.
+let news;
+const HEADINGS = { add: "Added", change: "Changed", fix: "Fixed", remove: "Removed" };
+const newsHtml = () =>
+  news === undefined
+    ? `<p class="dim">Loading\u2026</p>`
+    : news === null
+      ? `<p class="dim">The notes could not be read: try again when online.</p>`
+      : Object.entries(HEADINGS)
+          .filter(([key]) => news.changes?.[key]?.length)
+          .map(([key, heading]) => `<h3>${heading}</h3>${news.changes[key].map((c) => `<p><b>${text(c.area)}</b> ${text(c.text)}</p>`).join("")}`)
+          .join("");
+function showAbout() {
+  moreMenu("about");
+  if (news) return;
+  fetch(`changelog/${VERSION}.json`)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null)
+    .then((notes) => {
+      news = notes;
+      if (!pop.classList.contains("hidden") && pop.querySelector("[data-news]")) moreMenu("about"); // still open on it
+      if (!notes) news = undefined; // asked again next time
+    });
+}
+const ABOUT = `<p><b>Adagio ${VERSION}</b><br>A practice player for learning songs, in your browser. Nothing is uploaded.</p>
+<p class="dim">Copyright (C) 2026 Michele Rizzo. Free software under the GNU AGPL 3.0.</p>
+<a href="https://github.com/Mik3Rizzo/adagio" target="_blank" rel="noopener">Source code</a>
+<a href="https://ko-fi.com/michelerizzo" target="_blank" rel="noopener">Buy me a coffee on Ko-fi</a>
+<p class="dim">Built on Signalsmith Stretch, Basic Pitch, ONNX Runtime Web, alphaTab, Bravura and Libre Bodoni.</p>`;
 function moreMenu(view = "main") {
   const html =
-    view === "keys"
-      ? `<button data-back>‹ Back</button><h3>Click a key to change it</h3>${KEY_ROWS.map(
+    view === "about"
+      ? `<button data-back>‹ Back</button>${ABOUT}<hr><h2 data-news>What's new in ${VERSION}</h2><div class="cols">${newsHtml()}</div>`
+      : view === "keys"
+      ? `<button data-back>‹ Back</button><h2>Keyboard shortcuts</h2><p class="dim">Click a key to change it.</p><div class="cols">${KEY_ROWS.map(
           ([label, ...ids]) =>
             `<div class="line keys">${label} <div>${ids.map((id) => `<button data-bind="${id}" aria-pressed="${capturing === id}">${capturing === id ? "Press a key" : keyLabel(keymap[id])}</button>`).join("")}</div></div>`,
-        ).join("")}<hr><button data-act="keysReset">Back to the default keys</button>`
+        ).join("")}</div><hr><button data-act="keysReset">Back to the default keys</button>`
       : [
           `<h3>Show</h3>`,
           sw("wave", "Waveform", st.wave),
           sw("roll", "Piano roll", st.roll),
           page() ? sw("sheet", "Sheet music", st.sheet) : "",
           st.roll ? `<div class="line">Roll <div><button data-roll="v" title="Keys on the left, time across" aria-pressed="${st.rollDir === "v"}">Sideways</button><button data-roll="h" title="Notes fall onto the keys" aria-pressed="${st.rollDir === "h"}">Falling</button></div></div>` : "",
+          hasHands() ? `<div class="line">Hands <div>${[["both", "Both"], ["L", "Left"], ["R", "Right"]].map(([id, label]) => `<button data-hands="${id}" aria-pressed="${st.hands === id}">${label}</button>`).join("")}</div></div>` : "",
           // How many notes to find: only where they are heard, not read from a file.
-          st.score || st.midi ? "" : `<div class="line">Notes <div>${LEVELS.map((l) => `<button data-level="${l.id}" aria-pressed="${st.level === l.id}">${l.label}</button>`).join("")}</div></div>`,
+          st.score || st.midi ? "" : `<label class="line sense" title="How readily notes are found in the recording">Note sensitivity <span><small>${LEVELS.find((l) => l.id === st.level).label}</small><input type="range" class="dots" min="0" max="${LEVELS.length - 1}" step="1" value="${LEVELS.findIndex((l) => l.id === st.level)}"></span></label>`,
           loopReady() || st.marks.length ? `<h3>Loop and markers</h3>` : "",
           loopReady() ? `<button data-act="clearLoop">Clear the loop</button>` : "",
           st.marks.length ? `<button data-act="clearMarks">Clear the markers</button>` : "",
@@ -1920,20 +1973,17 @@ function moreMenu(view = "main") {
           `<button data-act="saveData">Markers and settings</button>`,
           `<hr><button data-act="keys">Keyboard shortcuts</button>`,
           installer ? `<button data-act="install">Install as an app</button>` : "",
-          `<p class="ver">Adagio ${VERSION}</p>`,
+          `<hr><button data-act="about">About<span class="ver">v${VERSION}</span></button>`,
         ].join("");
   openPop($("brand"), html, (d) => {
     if (d.back !== undefined) return (capturing = null), moreMenu();
     if (d.act === "keys") return moreMenu("keys");
+    if (d.act === "about") return showAbout();
     if (d.bind) return (capturing = capturing === d.bind ? null : d.bind), moreMenu("keys");
     if (d.act === "keysReset") return (capturing = null), setKeys(defaultKeys()), render(), moreMenu("keys");
     if (d.roll) store.set("rollDir", (st.rollDir = d.roll)), renderNotes();
+    if (d.hands) setHands(d.hands);
     if (d.show) store.set(d.show, (st[d.show] = !st[d.show])), renderNotes();
-    if (d.level) {
-      st.level = d.level;
-      store.set("level", st.level);
-      if (worker) worker.postMessage({ type: "options", options: levelOptions() });
-    }
     if (d.act === "midi") return closePop(), saveMidi();
     if (d.act === "xml") return closePop(), saveFile(`${(st.score?.name ?? st.name).replace(/\.[^.]+$/, "")}.musicxml`, new TextEncoder().encode(page().xml), "application/vnd.recordare.musicxml+xml");
     if (d.act === "saveData") return closePop(), saveData();
@@ -1941,7 +1991,16 @@ function moreMenu(view = "main") {
     if (d.act === "clearMarks") (st.marks = []), saveSong(), draw();
     if (d.act === "install") return closePop(), installer();
     setTimeout(() => moreMenu(view)); // stays open, showing the change
-  });
+  }, view !== "main");
+  const sense = pop.querySelector(".sense input");
+  if (sense)
+    sense.oninput = () => {
+      const level = LEVELS[+sense.value];
+      sense.previousElementSibling.textContent = level.label;
+      sense.title = level.title;
+      store.set("level", (st.level = level.id));
+      if (worker) worker.postMessage({ type: "options", options: levelOptions() });
+    };
 }
 let installer = null;
 
@@ -2011,12 +2070,17 @@ function toggleMark(t = position(), here = markHere(t)) {
 
 // The file picker, for songs or for MIDI files alone.
 const SONGS = $("file").accept;
+const AUDIO = "audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.aac,.webm,video/mp4";
 function pick(accept = SONGS) {
   $("file").accept = accept;
   $("file").value = "";
   $("file").click();
 }
 on("open", () => openMenu());
+// A song that is a companion file alone gets its recording: the file stays, as the recording's companion.
+let wanted = null;
+on("addSong", () => ((wanted = st.alone), pick(AUDIO)));
+$("file").addEventListener("cancel", () => (wanted = null));
 on("addMidi", () => pick(".mid,.midi,.musicxml,.mxl,.xml,.gp,.gp3,.gp4,.gp5,.gpx"));
 on("dropMidi", () => {
   if (st.hash) kept.del("midis", st.hash);

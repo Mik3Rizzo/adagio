@@ -56,31 +56,32 @@ input[type=range]::-moz-range-thumb{box-sizing:border-box;width:var(--t);height:
 <style>
 header{display:flex;align-items:center;gap:8px 16px;padding:10px var(--gap) 0 14px}
 @font-face{font-family:"Libre Bodoni";font-style:italic;font-weight:500;font-display:swap;src:url(vendor/LibreBodoni-Italic.woff2) format("woff2")}
-.brand{flex:1 1 0;display:flex}
+.brand{flex:1 0 auto;display:flex}
 #brand{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 10px;margin-left:-10px;border-radius:12px;font:italic 500 23px/1 "Libre Bodoni",Georgia,serif}
-#brand .chev{width:16px;height:16px;color:var(--muted)}
+#brand .chev{width:16px;height:16px;color:var(--muted);transition:transform .12s}
+#brand[aria-expanded=true] .chev{transform:rotate(180deg)}
 #brand>svg:first-child{width:26px;height:26px;flex:none}
-#open{flex:0 1 420px;height:44px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--dock);border-radius:12px;text-align:left}
-#open:hover{background:var(--strip)}
-#open .i,#open small{color:var(--muted)}
-#open small{font-size:var(--fs-s)}
-.song{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
-.hright{flex:1 1 0;display:flex;align-items:center;justify-content:flex-end;gap:8px}
-/* Song or MIDI, when the song has both. */
-/* By the song: its MIDI file (or the way to add one), what plays, and which hands. */
-.modes{display:flex;flex:none;align-items:center;gap:8px;min-width:0}
-.modes:not(:has(> :not(.hidden))){display:none}
-#source,#hands{display:flex;flex:none;gap:2px;padding:3px;background:var(--inset);border-radius:calc(var(--ctl-s)/2 + 3px)}
-#source button,#hands button{min-width:0;min-height:var(--ctl-s);padding:0 12px;border-radius:calc(var(--ctl-s)/2);font-size:var(--fs-s);font-weight:600}
-#hands button{padding:0 10px}
-#source button[aria-pressed=true],#hands button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
-#addMidi,#midi{display:flex;align-items:center;gap:4px;height:var(--ctl-s);padding:0 10px 0 6px;border-radius:calc(var(--ctl-s)/2);background:var(--dock);color:var(--muted);font-size:var(--fs-s);font-weight:600}
-#midi{padding:0 2px 0 12px;color:var(--ink)}
+.song{flex:0 1 auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
+.kind{flex:none;padding:2px 6px;border-radius:5px;background:var(--line);color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.06em}
+.kind:empty{display:none}
+.hright{flex:1 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:8px}
+/* The song's box: its name (a click opens another), its companion file or the way to add one, and Open. */
+.songbox{flex:0 1 540px;min-width:0;height:44px;display:flex;align-items:center;gap:6px;padding:0 6px;background:var(--dock);border-radius:12px}
+#open{flex:1;min-width:0;height:34px;display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:8px;text-align:left}
+#open .i{color:var(--muted)}
+#open:hover,#addMidi:hover,#addSong:hover{background:var(--strip)}
+#open small{margin-left:auto;padding-left:8px;color:var(--muted);font-size:var(--fs-s)}
+#addMidi,#addSong,#midi{flex:none;display:flex;align-items:center;gap:4px;height:32px;padding:0 10px 0 6px;border-radius:8px;font-size:var(--fs-s);font-weight:600}
+#addMidi,#addSong{border:1px dashed var(--line);color:var(--muted)}
+#midi{padding:0 2px 0 10px;background:var(--inset)}
+#addMidi .i,#addSong .i,#dropMidi .i{width:14px;height:14px}
+/* What plays, beside the volume: a choice once the song has a recording and a companion. */
+#source{display:flex;flex:none;gap:2px;padding:3px;background:var(--inset);border-radius:calc(var(--ctl-s)/2 + 3px)}
+#source button{min-width:0;min-height:var(--ctl-s);padding:0 12px;border-radius:calc(var(--ctl-s)/2);font-size:var(--fs-s);font-weight:600}
+#source button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 #midiName{max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #dropMidi{min-width:0;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;color:var(--muted)}
-#addMidi .i,#dropMidi .i{width:14px;height:14px}
 @media(max-width:1100px){#midiName{max-width:9ch}}
-@media(max-width:820px){header{flex-wrap:wrap}.modes{order:5;flex-basis:100%;justify-content:center}#midiName{max-width:16ch}}
 #notesState{color:var(--muted);font-size:var(--fs-s);white-space:nowrap;display:inline-flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
 #notesState .bar{width:56px;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 #notesState .bar i{display:block;height:100%;background:var(--accent)}
@@ -94,19 +95,20 @@ header{display:flex;align-items:center;gap:8px 16px;padding:10px var(--gap) 0 14
 .vol:has(#mute[aria-pressed=true]) input{opacity:.35;filter:grayscale(1)}
 /* The volume fills from the very start of its track, with no neutral tick. */
 .vol input{width:96px;--track:linear-gradient(90deg,var(--accent) calc(var(--t)/2 + (100% - var(--t))*var(--hi)),var(--line) 0)}
-@media(max-width:820px){.brand span,.vol input,#open small{display:none}.brand,.hright{flex:none}#open{flex:1}}
+@media(max-width:820px){.brand span,.vol input,#open small{display:none}.brand,.hright{flex:none}.songbox{flex:1}}
+@media(max-width:600px){header{flex-wrap:wrap}.brand{flex:1}.songbox{order:5;flex-basis:100%}}
 </style>
 <header>
   <div class="brand"><button id="brand" title="Menu" aria-label="Menu" aria-haspopup="true"><svg viewBox="2.4 5 24 20" aria-hidden="true"><path fill-rule="evenodd" d="M18.36 12.23A7.4 5.6-22 1 0 4.64 17.77 7.4 5.6-22 1 0 18.36 12.23ZM15.76 11.68A5.4 2.5-38 1 0 7.24 18.32 5.4 2.5-38 1 0 15.76 11.68Z" fill="currentColor"/><path d="M17.4 13.9V19.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="22.6" cy="13.6" r="1.9" fill="var(--accent)"/><circle cx="22.6" cy="19.8" r="1.9" fill="var(--accent)"/></svg><span>adagio</span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button></div>
-  <button id="open" data-key="open" title="Open a song"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span id="fname" class="song">No song</span><small>Open</small></button>
-  <div class="modes">
-  <button id="addMidi" class="hidden" title="Add this song's MIDI file or score (MusicXML, Guitar Pro): its notes are shown in place of the notes found, and can be played; a score is also shown as sheet music"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>MIDI</button>
-  <div id="midi" class="hidden"><span id="midiName"></span><button id="dropMidi" aria-label="Remove the MIDI file" title="Remove the MIDI file"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-  <div id="source" class="hidden" role="group" aria-label="What plays"><button data-source="song" title="Play the recording, with the MIDI file's notes">Song</button><button data-source="midi" title="Play the MIDI file's notes, in the recording's time">MIDI</button></div>
-  <div id="hands" class="hidden" role="group" aria-label="Hands"><button data-hands="both" title="Both hands">Both</button><button data-hands="L" title="The left hand alone: the right hand's notes aren't shown or, of a MIDI file's sound, heard">L</button><button data-hands="R" title="The right hand alone: the left hand's notes aren't shown or, of a MIDI file's sound, heard">R</button></div>
+  <div class="songbox">
+    <button id="open" data-key="open" title="Open a song"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span id="fname" class="song">No song</span><span id="fkind" class="kind"></span><small>Open</small></button>
+    <button id="addMidi" class="hidden" title="Add a companion file of this song, a MIDI file or a score (MusicXML, Guitar Pro): its notes are shown in place of the notes found, and can be played; a score is also shown as sheet music"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Companion</button>
+    <button id="addSong" class="hidden" title="Add a recording of this song: these notes are lined up with it, and you can play either"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Song</button>
+    <div id="midi" class="hidden"><span id="midiName"></span><span id="midiKind" class="kind"></span><button id="dropMidi" aria-label="Remove the companion file" title="Remove the companion file"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   </div>
   <div class="hright">
     <span id="notesState"></span>
+    <div id="source" class="hidden" role="group" aria-label="What plays"><button data-source="song" title="Play the recording, with the companion file's notes">Song</button><button data-source="midi" title="Play the companion file's notes, in the recording's time">MIDI</button></div>
     <div class="vol">
       <button id="mute" title="Mute" aria-pressed="false" aria-label="Mute"><svg class="i" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="snd" d="M17 9a4 4 0 0 1 0 6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
       <input id="volume" type="range" min="0" max="150" value="100" aria-label="Volume">
@@ -355,14 +357,24 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 .pop{position:fixed;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-panel);box-shadow:0 12px 32px rgba(0,0,0,.2);padding:6px;width:270px;max-width:calc(100vw - 16px);max-height:calc(100vh - 80px);overflow-y:auto}
 .pop button{display:flex;width:100%;justify-content:space-between;gap:16px;align-items:center;text-align:left}
 .pop hr{border:0;border-top:1px solid var(--line);margin:4px 0}
-.pop .ver{margin:6px 10px 4px;font-size:var(--fs-s);color:var(--muted)}
-.pop h3{margin:6px 10px 2px;font-size:var(--fs-s);color:var(--muted);font-weight:600}
+.pop .ver{font-size:var(--fs-s);color:var(--muted)}
+.pop.wide{top:50%!important;left:50%!important;transform:translate(-50%,-50%);width:640px;padding:14px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45),0 12px 32px rgba(0,0,0,.3)}
+.pop.wide [data-back]{width:auto}
+.pop h2{margin:8px 10px 6px;font-size:17px;font-weight:700}
+.pop.wide .cols{columns:2;column-gap:20px}.pop .cols>*{break-inside:avoid}.pop .cols h3{column-span:all}
+@media(max-width:640px){.pop.wide .cols{columns:1}}
+.pop .sense{cursor:default;white-space:nowrap}.pop .sense span{display:flex;align-items:center;gap:10px}.pop .sense small{color:var(--muted);font-size:var(--fs-s)}
+.pop .dots{width:72px;--dot:var(--muted) 2.5px,transparent 3px;--track:radial-gradient(circle at 9px 50%,var(--dot)),radial-gradient(circle at 50% 50%,var(--dot)),radial-gradient(circle at calc(100% - 9px) 50%,var(--dot)),linear-gradient(var(--line),var(--line)) center/calc(100% - 18px) 2px no-repeat}
+.pop p{margin:6px 10px;font-size:var(--fs-s);line-height:1.45}.pop p.dim{color:var(--muted)}
+.pop a{display:block;padding:8px 10px;border-radius:8px;color:var(--accent);text-decoration:none;font-weight:600}.pop a:hover{background:var(--panel2)}
+.pop h3{margin:12px 10px 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.pop h3:first-child{margin-top:6px}
 /* One choice of several: a label and a segmented switch, like the dock's wells. */
 .pop .line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 4px 4px 10px}
 .pop .line div{display:flex;gap:2px;padding:3px;background:var(--inset);border-radius:calc(var(--ctl-s)/2 + 3px)}
 .pop .line button{width:auto;min-width:0;min-height:var(--ctl-s);padding:0 12px;border-radius:calc(var(--ctl-s)/2);font-size:var(--fs-s);font-weight:600}
 .pop .line button:not([aria-pressed=true]):hover{background:var(--strip)}
-.pop .line.stack{flex-wrap:wrap;row-gap:6px}.pop .line.stack div{flex:1 0 100%}.pop .line.stack button{flex:1}
+.pop .line.stack{flex-wrap:wrap;row-gap:6px}.pop .line.stack div{flex:1 0 100%}.pop .line.stack button{flex:1 0 auto;padding:0 8px;white-space:nowrap;justify-content:center}
 /* On or off: a row with a switch at its end. */
 .pop .sw i{flex:none;width:30px;height:18px;border-radius:9px;background:var(--inset);position:relative}
 .pop .sw i::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .12s}
