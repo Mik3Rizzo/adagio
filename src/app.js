@@ -1987,18 +1987,32 @@ function renderPlay() {
   draw();
 }
 
+// The badge on the roll: where the notes come from or, first, what is wrong
+// with them; and why, in one line.
+function aboutNotes() {
+  if (st.notesState === "error") return ["No notes", "Something went wrong while listening.", true];
+  const heard = !st.midi && !st.score; // the notes come from the recording alone
+  if (heard && !st.all.length) return ["No notes", "Try a higher note sensitivity.", true];
+  // The score sits badly on the recording: another arrangement or song.
+  if (st.score && st.placed?.heard < 0.6) return ["Poor match", `Only ${Math.round(st.placed.heard * 100)} % of the file's notes are in the recording.`, true];
+  if (heard && !st.bpmFound && !st.bpmMine) return ["No sheet", "No tempo found: try setting it.", true];
+  const fit = st.score ? st.score.fit : st.fit;
+  if (!page() && fit !== null) return ["No sheet", `Only ${Math.round(fit * 100)} % of the notes keep a steady beat.`, true];
+  return heard ? ["Heard", "Notes found by listening: some may be wrong."] : ["Written", "Notes read from the file."];
+}
+$("badge").onclick = () => openPop($("badge"), `<p>${text($("badge").title)}</p>`, () => {});
+
 function renderNotes() {
   const el = $("notesState");
   const busy = st.notesState === "loading" || st.notesState === "finding";
+  const [label, reason, warn] = busy || st.notesState === "idle" ? [] : aboutNotes();
+  $("badge").classList.toggle("hidden", !label || !st.roll);
+  $("badge").classList.toggle("warn", !!warn);
+  $("badge").lastChild.textContent = label ?? "";
+  $("badge").title = reason ?? "";
   if (!busy) {
     el.replaceChildren();
     el.title = "";
-    if (st.notesState === "error") el.textContent = "Notes unavailable";
-    else if (st.score && st.placed && st.placed.heard < 0.6) {
-      // The score sits badly on the recording: another arrangement or song.
-      el.textContent = "MIDI doesn't fit";
-      el.title = `${st.score.name}: only ${Math.round(st.placed.heard * 100)} % of its notes are heard in the recording`;
-    }
   } else if (!el.querySelector(".bar")) {
     el.replaceChildren();
     el.title = "Listening to the song to find its notes: you can play it meanwhile";

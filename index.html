@@ -17,9 +17,11 @@
 --roll:light-dark(#f8f9fb,#13161a);--rail:light-dark(#eceef2,#1c2026);
 /* Colour roles. Blue (accent): the player and you, so pressed controls, the played part, the loop.
    Teal (accent2): the right hand only. Coral (accent3): the left hand only.
+   Amber (warn): the notes' badge, when something could not be worked out.
    Neutral greys: reference points, so the play head, the waveform, the ruler and the markers.
    The logo is a lowercase a drawn as a half note, the long slow note, followed by the two dots of a repeat sign. */
 --accent2:light-dark(#0d9488,#2dd4bf);--accent3:light-dark(#e0533f,#ff8a7a);--right:var(--accent2);--left:var(--accent3);
+--warn:light-dark(#8a5a00,#f5c451);--warn-bg:light-dark(#fdf0cf,#3a2f14);
 --hover-key:light-dark(#d9dde3,#c7ccd4);
 /* The dock: its segments, the darker wells inside them, the strip that opens a segment. */
 --dock:light-dark(#ffffff,#22262d);--inset:light-dark(#e6e9ee,#14171b);--strip:light-dark(#eceff3,#2d333e);
@@ -134,6 +136,12 @@ main:has(#roll.hidden):has(#sheet.hidden) #wave{flex:1}
 @keyframes spin{to{transform:rotate(360deg)}}
 #roll{flex:1;min-height:100px;display:block;width:100%;border-radius:12px;touch-action:none}
 #over{height:34px;display:block;width:100%;border-radius:10px;touch-action:none;cursor:grab}
+/* Where the notes come from, or what is wrong with them: over the roll's top right corner, taking no room. */
+#badge{flex:none;align-self:flex-end;position:relative;top:8px;right:8px;z-index:1;height:26px;min-height:0;margin-bottom:-34px;padding:0 11px;border-radius:13px;background:var(--dock);color:var(--muted);font-size:var(--fs-s);font-weight:600}
+#badge:hover{background:var(--strip)}
+#badge.warn{background:var(--warn-bg);color:var(--warn)}
+#badge .i{width:14px;height:14px;margin:-2px 6px 0 0}
+#badge:not(.warn) .i{display:none}
 /* Zoom and markers: a small pill like the dock's, in the waveform's bottom right corner. */
 .zoom{position:absolute;right:8px;top:calc(var(--wave) - 38px);display:flex;gap:2px;background:var(--dock);border-radius:15px;padding:2px}
 main:has(#roll.hidden):has(#sheet.hidden) .zoom{top:auto;bottom:50px}
@@ -157,6 +165,7 @@ main:has(#wave.hidden) .zoom{display:none}
   <canvas id="wave" aria-label="Waveform: click to jump, drag to set a loop"></canvas>
   <canvas id="over" aria-label="Whole song: drag to move the view"></canvas>
   <div id="sheet" class="hidden" aria-label="Sheet music: click a note to jump to it"></div>
+  <button id="badge" class="hidden" aria-haspopup="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.01"/></svg><span></span></button>
   <canvas id="roll" aria-label="Piano roll of the song's notes"></canvas>
   <div class="zoom">
     <button id="zoomOut" data-key="zoomOut" title="Zoom out" aria-label="Zoom out"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
