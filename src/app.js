@@ -1727,7 +1727,7 @@ async function findNotes() {
     st.notesState = data.complete ? "found" : "finding";
     if (st.source === "midi") data.score ? loadSound() : setSource("song"); // other notes, another sound
     // The tempo: as the score is played here, else as heard.
-    if (data.complete) setBpm(data.score && st.score ? placedTempo() : data.tempo, true);
+    if (data.complete) setBpm(data.score && st.score ? placedTempo() : heardTempo(data.tempo), true);
     fitRoll();
     renderNotes();
     draw();
@@ -1893,9 +1893,6 @@ const tempo = () => st.metro.bpm * (st.metro.follow ? st.rate : 1);
 // or heard in it), not the user's: it gives way to one they set.
 function setBpm(v, found = false) {
   if (found && !(v > 0)) return;
-  // A tempo read or heard may count half or double the beat one taps along to.
-  while (found && v < 50) v *= 2;
-  while (found && v > 200) v /= 2;
   if (found && v > 0) st.bpmFound = clamp(Math.round(v), 30, 300); // the song's own: Tempo goes back to it
   if (found && st.bpmMine) return render();
   st.metro.bpm = clamp(Math.round(v), 30, 300);
@@ -1905,6 +1902,13 @@ function setBpm(v, found = false) {
     saveSong();
   }
   render();
+}
+// A tempo heard may count half or double the beat one taps along to: it is
+// folded into 50 to 200. One written in a file is taken as it is.
+function heardTempo(v) {
+  while (v > 0 && v < 50) v *= 2;
+  while (v > 200) v /= 2;
+  return v;
 }
 // The tempo a placed score is played at in the recording: its notes' ticks
 // against where they were put (the median over stretches of 32 notes).

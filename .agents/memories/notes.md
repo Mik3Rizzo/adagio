@@ -4,4 +4,4 @@
 - The page sends `recall` first and resamples only on `need`.
 - A score opened with a recording is placed on it (`alignScore`) and replaces the notes found; under 60 % heard: "MIDI doesn't fit".
 - `st.all` (every note) and `st.notes` (shown) stay sorted by start: `findNote` and `noteAt` rely on it.
-- Tempo order: user's (`st.bpmMine`), file's, placed score's (`placedTempo`), heard (`tempoOf`); a found tempo is folded into 50 to 200.
+- Tempo order: user's (`st.bpmMine`), file's, placed score's (`placedTempo`), heard (`tempoOf`); only a heard tempo is folded into 50 to 200 (`heardTempo`), a written or placed one is taken as it is.
