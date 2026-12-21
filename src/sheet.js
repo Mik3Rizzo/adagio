@@ -38,7 +38,8 @@ const settings = (look) => {
  * score.js's `readMidi`, whose notes' `tick` then says where each is in the
  * score), `hands` (sets `hand` on those notes from a piano score's two
  * staves, the upper one the right hand; returns whether it could), `piano`
- * (whether it is such a score) and what `showSheet` draws.
+ * (whether it is such a score), `tabs` (its staves written both ways, in
+ * standard notation and in tablature) and what `showSheet` draws.
  * @param {Uint8Array} bytes
  * @param {number} [division] for a score made from a MIDI file (engrave.js):
  *   that file's ticks in a quarter note, the ticks `moveCursor` is then given
@@ -67,8 +68,12 @@ export function readSheet(bytes, division = 0) {
   // from a MIDI file were moved onto the grid: up to half a step each.
   const scale = division ? 960 / division : 1;
   const slack = division ? division / 8 : 0;
-  return { score, midi: file.toBinary(), lookup: made.tickLookup, shift, scale, slack, hands, piano: staves.size > 0 };
+  const tabs = drawn(score).flatMap((t) => t.staves).filter((s) => s.showTablature && s.showStandardNotation);
+  return { score, tabs, midi: file.toBinary(), lookup: made.tickLookup, shift, scale, slack, hands, piano: staves.size > 0 };
 }
+
+// The tracks drawn: all of a score for one or two players, else the first.
+const drawn = (score) => (score.tracks.length <= 2 ? score.tracks : score.tracks.slice(0, 1));
 
 let shown = null; // { page, el, api, lit, stems, at, hands }
 // The thin upright lines of a drawn line of music: stems among them.
@@ -107,16 +112,21 @@ function unlight() {
  * @param {HTMLElement} el @param {ReturnType<typeof readSheet>} page
  * @param {(tick: number) => void} onBeat
  * @param {{ ink: string, muted: string }} look the colours to draw it in
+ * @param {"both" | "notes" | "tab"} notation what is drawn of `page.tabs`
  */
-export function showSheet(el, page, onBeat, look) {
-  if (shown?.page === page && shown.look === look.ink + look.muted) return;
+export function showSheet(el, page, onBeat, look, notation) {
+  const key = look.ink + look.muted + (page.tabs.length ? notation : "");
+  if (shown?.page === page && shown.key === key) return;
   hideSheet();
   const paper = document.createElement("div");
   const lit = document.createElement("style"); // colours the notes sounding
   el.replaceChildren(paper, lit);
   const api = new alphaTab.AlphaTabApi(paper, settings(look));
-  // The tracks drawn: all of a score for one or two players, else the first.
-  const tracks = page.score.tracks.length <= 2 ? page.score.tracks.map((t) => t.index) : [0];
+  const tracks = drawn(page.score).map((t) => t.index);
+  for (const staff of page.tabs) {
+    staff.showStandardNotation = notation !== "tab";
+    staff.showTablature = notation !== "notes";
+  }
   api.beatMouseDown.on((beat) => onBeat((beat.absolutePlaybackStart + page.shift) / page.scale - page.slack));
   api.postRenderFinished.on(() => {
     if (!shown) return;
@@ -125,7 +135,7 @@ export function showSheet(el, page, onBeat, look) {
     moveCursor(shown.tick);
   });
   api.renderScore(page.score, tracks);
-  shown = { page, el, api, lit, stems: [], look: look.ink + look.muted, tracks: new Set(tracks), at: null, row: null, tick: null };
+  shown = { page, el, api, lit, stems: [], key, tracks: new Set(tracks), at: null, row: null, tick: null };
 }
 
 /** Takes the drawn score away. */

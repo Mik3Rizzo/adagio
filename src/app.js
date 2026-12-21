@@ -183,6 +183,7 @@ const st = {
   roll: store.get("roll", true),
   rollDir: store.get("rollDir", "h") === "v" ? "v" : "h", // v: keys on the left, time across; h: keys along the bottom, notes fall
   sheet: store.get("sheet", true), // a score file's sheet music is shown, by the roll
+  notation: store.get("notation", "both"), // of a staff written both ways: both | notes | tab
   keysIn: store.get("keysIn", true), // a MIDI keyboard is listened to: on until turned off or refused
   wave: store.get("wave", true), // the waveform is shown (the whole-song strip always is)
   page: null, // a song made from a score file: the score read (sheet.js); a recording's is in `score`
@@ -2045,7 +2046,7 @@ function renderNotes() {
   roll.classList.toggle("hidden", !st.roll);
   wave.classList.toggle("hidden", !st.wave);
   $("sheet").classList.toggle("hidden", !sheetOn());
-  if (sheetOn()) sheets.showSheet($("sheet"), page(), (tick) => seek((st.all.find((n) => n.tick >= tick) ?? st.all.at(-1)).start), colors);
+  if (sheetOn()) sheets.showSheet($("sheet"), page(), (tick) => seek((st.all.find((n) => n.tick >= tick) ?? st.all.at(-1)).start), colors, st.notation);
   else sheets?.hideSheet();
   draw();
 }
@@ -2196,6 +2197,7 @@ function moreMenu(view = "main") {
           sw("wave", "Waveform", st.wave),
           sw("roll", "Piano roll", st.roll),
           page() ? sw("sheet", "Sheet music", st.sheet) : "",
+          sheetOn() && page().tabs.length ? `<div class="line">Sheet <div>${[["both", "Both"], ["notes", "Notes"], ["tab", "Tab"]].map(([id, label]) => `<button data-notation="${id}" aria-pressed="${st.notation === id}">${label}</button>`).join("")}</div></div>` : "",
           st.roll ? `<div class="line">Roll <div><button data-roll="v" title="Keys on the left, time across" aria-pressed="${st.rollDir === "v"}">Sideways</button><button data-roll="h" title="Notes fall onto the keys" aria-pressed="${st.rollDir === "h"}">Falling</button></div></div>` : "",
           hasHands() ? `<div class="line">Hands <div>${[["both", "Both"], ["L", "Left"], ["R", "Right"]].map(([id, label]) => `<button data-hands="${id}" aria-pressed="${st.hands === id}">${label}</button>`).join("")}</div></div>` : "",
           // How many notes to find: only where they are heard, not read from a file.
@@ -2219,6 +2221,7 @@ function moreMenu(view = "main") {
     if (d.act === "keysReset") return (capturing = null), setKeys(defaultKeys()), render(), moreMenu("keys");
     if (d.roll) store.set("rollDir", (st.rollDir = d.roll)), renderNotes();
     if (d.hands) setHands(d.hands);
+    if (d.notation) store.set("notation", (st.notation = d.notation)), renderNotes();
     if (d.show) store.set(d.show, (st[d.show] = !st[d.show])), renderNotes();
     if (d.act === "midi") return closePop(), saveMidi();
     if (d.act === "xml") return closePop(), saveFile(`${(st.score?.name ?? st.name).replace(/\.[^.]+$/, "")}.musicxml`, new TextEncoder().encode(page().xml), "application/vnd.recordare.musicxml+xml");
