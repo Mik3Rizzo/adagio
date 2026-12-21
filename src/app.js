@@ -1847,36 +1847,6 @@ function saveMidi() {
   const base = (st.name.replace(/\.[^.]*$/, "") || "notes").replace(/[^\w\- ]+/g, " ").trim() || "notes";
   return saveFile(`${base}.mid`, midiBytes(), "audio/midi");
 }
-// What was set up here, as JSON: the markers of every song that has some
-// (the song's file name, size and SHA-256, each marker's time in seconds
-// and its label) and the keyboard shortcuts that differ from the defaults.
-function saveData() {
-  saveSong();
-  const songs = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key.startsWith("learnote:song:")) continue;
-      const saved = store.get(key.slice("learnote:".length), {});
-      if (!saved.marks?.length) continue;
-      const id = key.slice("learnote:song:".length);
-      const cut = id.lastIndexOf("|");
-      songs.push({
-        song: saved.name ?? (cut < 0 ? id : id.slice(0, cut)),
-        size: cut < 0 ? null : +id.slice(cut + 1),
-        sha256: saved.hash ?? null,
-        markers: (saved.marks ?? []).map((m, n) => ({ time: +m.t.toFixed(3), label: m.label || String(n + 1) })),
-      });
-    }
-  } catch {
-    // storage unavailable: only the shortcuts are saved
-  }
-  const usual = defaultKeys();
-  const shortcuts = Object.fromEntries(Object.entries(keymap).filter(([id, key]) => key !== usual[id]));
-  const data = { app: "adagio", songs, shortcuts };
-  return saveFile("adagio.json", new TextEncoder().encode(JSON.stringify(data, null, 2) + "\n"), "application/json");
-}
-
 /* ---------- Metronome ---------- */
 
 function metroTick() {
@@ -2175,7 +2145,6 @@ function moreMenu(view = "main") {
           `<h3>Save</h3>`,
           st.notes.length ? `<button data-act="midi">Notes, as MIDI</button>` : "",
           page()?.xml ? `<button data-act="xml">Sheet, as MusicXML</button>` : "",
-          `<button data-act="saveData">Markers and settings</button>`,
           `<hr><button data-act="keys">Keyboard shortcuts</button>`,
           `<hr><button data-act="about">About<span class="ver">v${VERSION}</span></button>`,
         ].join("");
@@ -2191,7 +2160,6 @@ function moreMenu(view = "main") {
     if (d.show) store.set(d.show, (st[d.show] = !st[d.show])), renderNotes();
     if (d.act === "midi") return closePop(), saveMidi();
     if (d.act === "xml") return closePop(), saveFile(`${(st.score?.name ?? st.name).replace(/\.[^.]+$/, "")}.musicxml`, new TextEncoder().encode(page().xml), "application/vnd.recordare.musicxml+xml");
-    if (d.act === "saveData") return closePop(), saveData();
     if (d.act === "clearLoop") (st.loop = { a: null, b: null, on: false }), retune();
     if (d.act === "clearMarks") (st.marks = []), saveSong(), draw();
     setTimeout(() => moreMenu(view)); // stays open, showing the change
