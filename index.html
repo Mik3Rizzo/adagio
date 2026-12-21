@@ -90,6 +90,9 @@ header{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,540px
 #notesState .bar i{display:block;height:100%;background:var(--accent)}
 @media(max-width:900px){#notesState .bar{display:none}}
 .vol{display:flex;align-items:center}
+#support{flex:none;margin-left:8px;width:var(--ctl-l);height:var(--ctl-l);display:grid;place-items:center;border-radius:var(--r);color:inherit}
+#support:hover{background:var(--panel2)}
+#support:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .pop .mixrow{gap:16px}.pop .mixrow input{width:130px;--track:linear-gradient(90deg,var(--accent) calc(var(--t)/2 + (100% - var(--t))*var(--hi)),var(--line) 0)}
 /* Muted: a crossed speaker and a greyed slider, not a button that looks switched on. */
 #mute .off,#mute[aria-pressed=true] .snd{display:none}
@@ -120,6 +123,7 @@ header{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,540px
       <input id="volume" type="range" min="0" max="150" value="100" aria-label="Volume">
       <button id="mix" title="The volume of each part" aria-label="The volume of each part" aria-haspopup="true"><svg class="i" viewBox="0 0 24 24"><path d="M6 4v6M6 14v6M12 4v2M12 10v10M18 4v10M18 18v2M4 12h4M10 8h4M16 16h4"/></svg></button>
     </div>
+    <a id="support" href="https://ko-fi.com/michelerizzo" target="_blank" rel="noopener" title="Support Adagio" aria-label="Support Adagio"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h13v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM16 9h2a3 3 0 0 1 0 6h-2"/><path d="M9.5 10.9c-.9-1.3-2.9-.6-2.9 1 0 1.5 2.9 3.4 2.9 3.4s2.9-1.9 2.9-3.4c0-1.6-2-2.3-2.9-1z" fill="currentColor" stroke="none"/></svg></a>
   </div>
   <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.aac,.webm,video/mp4,.mid,.midi,.musicxml,.mxl,.xml,.gp,.gp3,.gp4,.gp5,.gpx" hidden>
 </header>

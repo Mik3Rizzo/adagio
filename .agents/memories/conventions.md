@@ -6,3 +6,4 @@
 - alphaTab's credit in the drawn score stays visible (its terms): never hide, cover or crop it.
 - Ideas not done: `TODO.md` (ignored).
 - Release: version in `VERSION` (`src/app.js`) and the version button in `README.md` (label and changelog link), notes in `changelog/X.Y.Z.json` (shown by the menu, listed in `FILES` of `sw.js`), tag `vX.Y.Z`, subject `chore(release): vX.Y.Z`; `main` is the bump branch.
+- Hosted on Vercel Hobby, support link included (user ruling); if Vercel objects, GitHub Pages allows donation buttons in writing.
