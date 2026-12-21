@@ -6,4 +6,3 @@
 - Frames run only while playing or once after a change (`draw` schedules `tick`); seldom-changing layers are cached (`layer`).
 - A key goes dark `restrike()` before it is struck again.
 - `vendor/LibreBodoni-Italic.woff2` holds only the letters of "adagio".
-- Inside a Claude artifact: `window.claude` for downloads (`.zip` only) and install.

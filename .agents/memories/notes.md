@@ -5,4 +5,3 @@
 - A score opened with a recording is placed on it (`alignScore`) and replaces the notes found; under 60 % heard: "MIDI doesn't fit".
 - `st.all` (every note) and `st.notes` (shown) stay sorted by start: `findNote` and `noteAt` rely on it.
 - Tempo order: user's (`st.bpmMine`), file's, placed score's (`placedTempo`), heard (`tempoOf`); a found tempo is folded into 50 to 200.
-- `vendor/basic-pitch-model.mjs` is the model as base64: the Claude artifact host cannot serve `.onnx`.

@@ -1835,35 +1835,8 @@ function midiBytes() {
   return Uint8Array.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 2, 1, 0xe0, ...track("R", "Right hand"), ...track("L", "Left hand")]);
 }
 
-// One file in a zip, stored (the artifact's downloads take .zip, not .mid).
-function zipOne(name, data) {
-  let crc = -1;
-  for (const byte of data) {
-    crc ^= byte;
-    for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
-  }
-  crc = ~crc >>> 0;
-  const nm = new TextEncoder().encode(name);
-  const u16 = (v) => [v & 255, (v >>> 8) & 255];
-  const u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
-  const local = [...u32(0x04034b50), ...u16(20), 0, 0, 0, 0, 0, 0, 0, 0x21, ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nm.length), 0, 0, ...nm];
-  const central = [...u32(0x02014b50), ...u16(20), ...u16(20), 0, 0, 0, 0, 0, 0, 0, 0x21, ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nm.length), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...nm];
-  const end = [...u32(0x06054b50), 0, 0, 0, 0, 1, 0, 1, 0, ...u32(central.length), ...u32(local.length + data.length), 0, 0];
-  return new Uint8Array([...local, ...data, ...central, ...end]);
-}
-
-let downloads = null;
-// Saves a file made here: as a .zip inside Claude (the only type it lets
-// through), as the file itself elsewhere.
-async function saveFile(name, bytes, type) {
-  if (downloads) {
-    try {
-      await downloads.save({ filename: `${name}.zip`, data: zipOne(name, bytes) });
-    } catch (error) {
-      console.warn(error);
-    }
-    return;
-  }
+// Saves a file made here.
+function saveFile(name, bytes, type) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([bytes], { type }));
   a.download = name;
@@ -2204,7 +2177,6 @@ function moreMenu(view = "main") {
           page()?.xml ? `<button data-act="xml">Sheet, as MusicXML</button>` : "",
           `<button data-act="saveData">Markers and settings</button>`,
           `<hr><button data-act="keys">Keyboard shortcuts</button>`,
-          installer ? `<button data-act="install">Install as an app</button>` : "",
           `<hr><button data-act="about">About<span class="ver">v${VERSION}</span></button>`,
         ].join("");
   openPop($("brand"), html, (d) => {
@@ -2222,7 +2194,6 @@ function moreMenu(view = "main") {
     if (d.act === "saveData") return closePop(), saveData();
     if (d.act === "clearLoop") (st.loop = { a: null, b: null, on: false }), retune();
     if (d.act === "clearMarks") (st.marks = []), saveSong(), draw();
-    if (d.act === "install") return closePop(), installer();
     setTimeout(() => moreMenu(view)); // stays open, showing the change
   }, view !== "main");
   const sense = pop.querySelector(".sense input");
@@ -2235,7 +2206,6 @@ function moreMenu(view = "main") {
       if (worker) worker.postMessage({ type: "options", options: levelOptions() });
     };
 }
-let installer = null;
 
 /* ---------- Controls ---------- */
 
@@ -2518,17 +2488,8 @@ render();
 renderPlay();
 busy("Loading\u2026", demoSong);
 
-// Inside Claude: MIDI through the downloads capability, and installing as
-// a desktop app. Elsewhere: a plain download, and a PWA's offline cache.
-if (window.claude?.use) {
-  window.claude.use("downloads").then((d) => (downloads = d)).catch(() => {});
-  window.claude.use("desktop").then(async (desktop) => {
-    const state = await desktop?.install?.state?.();
-    if (state === "available") installer = () => desktop.install.request();
-  }).catch(() => {});
-} else if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
-}
+// A PWA's offline cache.
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 // The MIDI keyboard listened to last time (the browser remembers the permission).
 if (st.keysIn && navigator.requestMIDIAccess) listenKeys(true);

@@ -32,8 +32,8 @@ let bars = []; // the score's bar starts, in its own seconds
 let tempo = null; // the song's tempo, once all of it is heard (0: none found)
 
 async function load() {
-  const { default: base64 } = await import("../vendor/basic-pitch-model.mjs");
-  const model = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  // Basic Pitch (Spotify, Apache 2.0): models/basic-pitch.onnx.
+  const model = new Uint8Array(await (await fetch(new URL("../vendor/basic-pitch.onnx", import.meta.url))).arrayBuffer());
   return ort.InferenceSession.create(model, { executionProviders: ["wasm"] });
 }
 
