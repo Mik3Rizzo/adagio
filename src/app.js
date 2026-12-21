@@ -1018,23 +1018,42 @@ function drawWaveLayer(c, w, h, color) {
   c.beginPath();
   for (let x = 0; x < count; x++) c.rect(x, mid - hi[x] * amp, 1, Math.max(1, (hi[x] - lo[x]) * amp));
   c.fill();
-  // The loop's edges, over the waveform.
-  if (loopReady()) {
-    const x1 = xAt(st.loop.a);
-    const x2 = xAt(st.loop.b);
-    c.globalAlpha = st.loop.on ? 1 : 0.45;
-    c.fillStyle = colors["loop-edge"];
-    c.fillRect(Math.round(x1) - 1, 0, 2, h);
-    c.fillRect(Math.round(x2) - 1, 0, 2, h);
-    c.font = "bold 11px system-ui, sans-serif";
-    c.fillText("A", x1 + 4, RULER / 2);
-    c.fillText("B", x2 - 12, RULER / 2);
-    c.globalAlpha = 1;
-  }
-  // Markers.
+  drawEdges(c, h, xAt);
+  drawMarks(c, w, h, xAt);
+}
+// The loop's edges, over the waveform, with their letters on the times. `at`: a time's x.
+function drawEdges(c, h, at) {
+  if (!loopReady()) return;
+  const x1 = at(st.loop.a);
+  const x2 = at(st.loop.b);
+  const tag = 16;
+  const narrow = x2 - x1 < 2 * tag + 2; // no room inside: the letters go either side
+  const tags = [["A", narrow ? x1 - tag : x1], ["B", narrow ? x2 : x2 - tag]];
+  c.fillStyle = colors.panel2;
+  for (const [, x] of tags) c.fillRect(x, 0, tag, RULER); // no time shows through a pale tag
+  c.globalAlpha = st.loop.on ? 1 : 0.45;
+  c.fillStyle = colors["loop-edge"];
+  c.fillRect(Math.round(x1) - 1, 0, 2, h);
+  c.fillRect(Math.round(x2) - 1, 0, 2, h);
   c.font = "bold 11px system-ui, sans-serif";
+  c.textBaseline = "middle";
+  c.textAlign = "center";
+  for (const [letter, x] of tags) {
+    c.fillStyle = colors["loop-edge"];
+    c.beginPath();
+    c.roundRect(x, 2, tag, RULER - 4, 4);
+    c.fill();
+    c.fillStyle = colors.panel;
+    c.fillText(letter, x + tag / 2, RULER / 2);
+  }
+  c.textAlign = "start";
+  c.globalAlpha = 1;
+}
+function drawMarks(c, w, h, at) {
+  c.font = "bold 11px system-ui, sans-serif";
+  c.textBaseline = "middle";
   st.marks.forEach((m, i) => {
-    const x = Math.round(xAt(m.t));
+    const x = Math.round(at(m.t));
     if (x < -40 || x > w + 2) return;
     // Markers are reference points: neutral, apart from the colours of the player and the hands.
     c.fillStyle = colors.muted;
@@ -1405,13 +1424,13 @@ function drawFalling(now) {
 // The whole-song strip doesn't follow the play head: it is painted again
 // only when the view, the loop or its size changes.
 let overKey = null;
-// With the waveform hidden it has the times along its top, the markers and the play head.
+// With the waveform hidden it has the times along its top, the loop's A and B, the markers and the play head.
 function drawOver(now) {
   const { c, w, h, fresh } = size(over);
   const v1 = tAt(viewWidth());
   const top = st.wave ? 0 : RULER;
   const head = st.wave || !st.duration ? -1 : Math.round((now / st.duration) * w);
-  const key = `${w}|${h}|${themeVersion}|${songVersion}|${st.view.start}|${v1}|${st.loop.a}|${st.loop.b}|${top}|${head}|${top ? st.marks.map((m) => m.t + (m.label ?? "")).join() : ""}`;
+  const key = `${w}|${h}|${themeVersion}|${songVersion}|${st.view.start}|${v1}|${st.loop.a}|${st.loop.b}|${st.loop.on}|${top}|${head}|${top ? st.marks.map((m) => m.t + (m.label ?? "")).join() : ""}`;
   if (key === overKey && !fresh) return;
   overKey = key;
   c.drawImage(layer("over", w, h, `${songVersion}|${top}`, (o) => drawOverLayer(o, w, h, top)), 0, 0, w, h);
@@ -1419,25 +1438,13 @@ function drawOver(now) {
   const sx = (t) => (t / st.duration) * w;
   if (loopReady()) {
     c.fillStyle = colors["loop-edge"];
-    c.globalAlpha = 0.35;
+    c.globalAlpha = top && !st.loop.on ? 0.16 : 0.35; // paler when off, as on the waveform
     c.fillRect(sx(st.loop.a), top, sx(st.loop.b) - sx(st.loop.a), h - top);
     c.globalAlpha = 1;
   }
   if (top) {
-    // The markers, as on the waveform.
-    c.font = "bold 11px system-ui, sans-serif";
-    c.textBaseline = "middle";
-    st.marks.forEach((m, i) => {
-      const x = Math.round(sx(m.t));
-      c.fillStyle = colors.muted;
-      c.fillRect(x, top, 1.5, h - top);
-      const label = m.label || String(i + 1);
-      c.beginPath();
-      c.roundRect(x, 2, c.measureText(label).width + 10, top - 4, 4);
-      c.fill();
-      c.fillStyle = colors.panel;
-      c.fillText(label, x + 5, top / 2);
-    });
+    drawEdges(c, h, sx);
+    drawMarks(c, w, h, sx);
   }
   if (head >= 0) {
     c.fillStyle = colors.ink;
