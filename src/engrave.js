@@ -143,3 +143,70 @@ export function engrave(notes, division, meters, bpm) {
   });
   return `<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">\n${measures.join("\n")}\n</part></score-partwise>\n`;
 }
+
+const SEARCH = 0.04; // how far from the tempo given the steady one is looked for
+const TRIES = 4000; // tempos tried at most
+const SAMPLE = 1500; // notes the tempo is found on at most
+
+/**
+ * A grid for notes that have none (heard in a recording, or played in):
+ * the steady tempo near `bpm`, or near its double, whose sixteenths most
+ * of them start on. When enough do for `engrave`, sets `tick` and `ticks`
+ * on each, in sixteenths from the first note, where bar 1 is taken to
+ * start, in 4/4.
+ * @param {{ start: number, end: number, tick?: number, ticks?: number }[]} notes sorted by start; changed in place
+ * @param {number} bpm
+ * @returns {{ share: number, bpm?: number, division?: number, bars?: number[] } | null}
+ *   the share of the notes on the grid; with enough of them, its tempo, its
+ *   ticks in a quarter note and the bars' seconds. Null: too few notes to tell.
+ */
+export function fitGrid(notes, bpm) {
+  if (notes.length < 8 || !(bpm > 0)) return null;
+  const first = notes[0].start;
+  const length = notes.at(-1).start - first;
+  if (!(length > 0)) return null;
+  const some = notes.length > SAMPLE ? Array.from({ length: SAMPLE }, (_, i) => notes[Math.floor((i * notes.length) / SAMPLE)]) : notes;
+  let best = { share: 0 };
+  for (const base of [bpm, bpm * 2]) {
+    // Tempos close enough that the grid slips a tenth of a step at most between two of them.
+    const tries = Math.min(TRIES, Math.ceil((SEARCH * 2 * base * length) / 1.5) + 1);
+    let most = -1;
+    let step = 0;
+    let offset = 0;
+    for (let i = 0; i < tries; i++) {
+      const turn = (2 * Math.PI * base * (1 - SEARCH + (2 * SEARCH * i) / Math.max(1, tries - 1)) * UNITS) / 60;
+      let x = 0;
+      let y = 0;
+      for (const n of some) {
+        x += Math.cos(turn * (n.start - first));
+        y += Math.sin(turn * (n.start - first));
+      }
+      if (x * x + y * y > most) [most, step, offset] = [x * x + y * y, (2 * Math.PI) / turn, first + Math.atan2(y, x) / turn];
+    }
+    const at = (t) => (t - offset) / step;
+    const share = notes.filter((n) => Math.abs(at(n.start) - Math.round(at(n.start))) <= ON_GRID).length / notes.length;
+    if (share > best.share) best = { share, step, offset };
+    if (share >= MOST) break;
+  }
+  if (best.share < MOST) return { share: best.share };
+  let { step, offset } = best;
+  // A tempo 3/2 or 5/2 of the music's fits too when the notes are sparse:
+  // most then start on every third or fifth step, in truth the eighths of
+  // a slower grid, which is taken.
+  for (const m of [5, 3]) {
+    const steps = notes.map((n) => Math.round((n.start - offset) / step));
+    const turn = Array.from({ length: m }, (_, c) => c).find((c) => steps.filter((k) => (((k - c) % m) + m) % m === 0).length >= notes.length * MOST);
+    if (turn === undefined) continue;
+    offset += turn * step;
+    step *= m / 2;
+  }
+  const from =Math.round((first - offset) / step);
+  for (const n of notes) {
+    n.tick = Math.round((n.start - offset) / step) - from;
+    n.ticks = Math.max(1, Math.round((n.end - n.start) / step));
+  }
+  const bars = [];
+  const end = notes.reduce((most, n) => Math.max(most, n.end), 0);
+  for (let t = offset + from * step; t < end && bars.length < 5000; t += step * UNITS * 4) bars.push(t);
+  return { share: best.share, bpm: 60 / (step * UNITS), division: UNITS, bars };
+}

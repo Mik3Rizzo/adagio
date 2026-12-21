@@ -7,7 +7,7 @@ const STRETCH = "https://cdn.jsdelivr.net/npm/signalsmith-stretch@1.3.2/Signalsm
 import { isBlackKey, minFramesFor, RATE } from "./notes.js";
 import { assignHands } from "./hands.js";
 import { handsFromTracks, isMidi, readMidi } from "./score.js";
-import { engrave } from "./engrave.js";
+import { engrave, fitGrid } from "./engrave.js";
 
 const VERSION = "0.1.0"; // the release: its notes are changelog/<version>.json
 const $ = (id) => document.getElementById(id);
@@ -391,19 +391,36 @@ async function companion(raw, name) {
   let read = SHEET.test(name) ? (sheets ??= await import("./sheet.js")).readSheet(raw) : null;
   const { notes, bars, division, meters, bpm } = readMidi(read ? read.midi : raw);
   read?.hands(notes);
-  if (!read) {
-    // A MIDI file on the grid is written out as a score, to show as one.
-    const xml = engrave(knowsHands(notes) ? notes : assignHands(notes.map((n) => ({ ...n }))), division, meters, bpm);
-    if (xml) {
-      try {
-        read = (sheets ??= await import("./sheet.js")).readSheet(new TextEncoder().encode(xml), division);
-        read.xml = xml;
-      } catch (error) {
-        console.warn(error); // no sheet: the notes are still shown
-      }
-    }
+  if (read) return { notes, bars, page: read, division, bpm, fit: null };
+  // A MIDI file on the grid is written out as a score, to show as one; one
+  // played in, when it keeps a steady beat all the same.
+  const page = await pageOf(notes, division, meters, bpm);
+  return page ? { notes, bars, page, division, bpm, fit: null } : { notes, bars, division, bpm, ...(await steady(notes, [bpm])) };
+}
+// Notes on a grid written as a piano score, to draw: null when they aren't on it.
+async function pageOf(notes, division, meters, bpm) {
+  const xml = engrave(knowsHands(notes) ? notes : assignHands(notes.map((n) => ({ ...n }))), division, meters, bpm);
+  if (!xml) return null;
+  try {
+    const read = (sheets ??= await import("./sheet.js")).readSheet(new TextEncoder().encode(xml), division);
+    read.xml = xml;
+    return read;
+  } catch (error) {
+    console.warn(error); // no sheet: the notes are still shown
+    return null;
   }
-  return { notes, bars, page: read, division, bpm };
+}
+// The same for notes with no grid (heard, or played in), when they keep a
+// steady beat near one of the tempos: the score with its bars and ticks.
+// Otherwise `fit` says how many of them do (null: too few notes to tell).
+async function steady(notes, tempos) {
+  let fit = null;
+  for (const bpm of tempos) {
+    const found = fitGrid(notes, bpm);
+    if (found?.bars) return { page: await pageOf(notes, found.division, [{ tick: 0, beats: 4, unit: 4 }], found.bpm), bars: found.bars, division: found.division, fit: null };
+    if (found) fit = Math.max(fit ?? 0, found.share);
+  }
+  return { page: null, fit };
 }
 // Whether the notes say which hand plays them: two tracks, or two staves.
 const knowsHands = (notes) => handsFromTracks(notes) || (notes.length > 0 && notes.every((n) => n.hand));
@@ -420,16 +437,17 @@ async function readFile(file) {
     await opening; // a song still being read comes first: this may be its score
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const { notes, bars, page, division, bpm } = await companion(bytes, file.name);
+      const { notes, bars, page, division, bpm, fit } = await companion(bytes, file.name);
       if (st.buffer && st.key !== "demo" && !st.midi && !solo) {
-        setScore(notes, file.name, bars, page, division, bytes);
+        setScore(notes, file.name, bars, page, division, bytes, fit);
         if (st.hash && notes.length) kept.put("midis", st.hash, { name: file.name, bytes }); // it comes back with the song
       } else if (notes.length) {
         setStatus(file.name, "Reading…");
         await new Promise((done) => setTimeout(done)); // the status shows before the work
         if (!knowsHands(notes)) assignHands(notes);
         await setSong(tones(notes, notes.reduce((most, n) => Math.max(most, n.ring), 0) + 1), file.name, `${file.name}|${file.size}`, null, notes, bars, page);
-        st.alone = { notes, name: file.name, bars, page, division, bytes };
+        st.alone = { notes, name: file.name, bars, page, division, bytes, fit };
+        st.fit = fit;
         renderNotes();
         setBpm(bpm, true);
       }
@@ -451,7 +469,7 @@ async function readFile(file) {
     const buffer = await decoder.decodeAudioData(data);
     await setSong(buffer, file.name, `${file.name}|${file.size}`, hash);
     if (alone) {
-      setScore(alone.notes, alone.name, alone.bars, alone.page, alone.division, alone.bytes);
+      setScore(alone.notes, alone.name, alone.bars, alone.page, alone.division, alone.bytes, alone.fit);
       if (hash) kept.put("midis", hash, { name: alone.name, bytes: alone.bytes });
     }
     if (hash) {
@@ -459,8 +477,8 @@ async function readFile(file) {
       // The MIDI file it had last time.
       const midi = await kept.get("midis", hash);
       if (midi && st.hash === hash && !st.score) {
-        const { notes, bars, page, division } = await companion(midi.bytes, midi.name);
-        if (st.hash === hash && !st.score) setScore(notes, midi.name, bars, page, division, midi.bytes);
+        const { notes, bars, page, division, fit } = await companion(midi.bytes, midi.name);
+        if (st.hash === hash && !st.score) setScore(notes, midi.name, bars, page, division, midi.bytes, fit);
       }
     }
   } catch (error) {
@@ -506,6 +524,7 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
   st.hands = "both";
   st.bars = bars;
   st.page = page;
+  st.fit = null; // how few of its notes keep a steady beat, when that is why it has no sheet
   st.sampleRate = buffer.sampleRate;
   st.duration = buffer.duration;
   st.name = name;
@@ -1722,12 +1741,14 @@ async function findNotes() {
     st.placed = data.score ?? null;
     st.bars = data.score?.bars ?? [];
     if (!data.score) st.hands = "both";
+    st.page = st.fit = null; // the notes heard change: their sheet is written again
     // A score with a track per hand says which hand; otherwise it's a guess.
     setNotes(data.score && st.score?.hands ? data.notes : assignHands(data.notes));
     st.notesState = data.complete ? "found" : "finding";
     if (st.source === "midi") data.score ? loadSound() : setSource("song"); // other notes, another sound
     // The tempo: as the score is played here, else as heard.
     if (data.complete) setBpm(data.score && st.score ? placedTempo() : heardTempo(data.tempo), true);
+    if (data.complete && !st.score) writeHeard();
     fitRoll();
     renderNotes();
     draw();
@@ -1745,12 +1766,26 @@ async function findNotes() {
   else await hear();
 }
 
+// The notes heard, written as a score when they keep a steady beat: at the
+// tempo the user set, else the one heard.
+async function writeHeard() {
+  const notes = st.all;
+  if (st.midi || st.score || st.notesState !== "found") return;
+  const found = await steady(notes, [st.bpmMine && st.metro.bpm, st.bpmFound].filter(Boolean));
+  if (st.all !== notes || st.score) return;
+  st.page = found.page;
+  st.fit = found.fit;
+  st.bars = found.bars ?? [];
+  renderNotes();
+}
+let rewriting = 0;
+
 // A score for the song (a MIDI file's notes), or none: the worker places
 // its notes on the recording, and they are shown in place of the notes found.
 // `bytes`: the companion's file, to open it as the song if the recording is taken away.
-function setScore(notes, name = "", bars = [], page = null, division = 480, bytes = null) {
+function setScore(notes, name = "", bars = [], page = null, division = 480, bytes = null, fit = null) {
   if (notes && !notes.length) return;
-  st.score = notes && { name, notes, bars, page, division, bytes, hands: knowsHands(notes) };
+  st.score = notes && { name, notes, bars, page, division, bytes, fit, hands: knowsHands(notes) };
   st.placed = null;
   worker?.postMessage({ type: "score", notes, bars });
   if (notes && worker && st.notesState === "found") st.notesState = "finding"; // while it's placed
@@ -1900,6 +1935,8 @@ function setBpm(v, found = false) {
     st.bpmMine = true;
     store.set("bpm", st.metro.bpm);
     saveSong();
+    clearTimeout(rewriting); // the notes heard may fit this tempo
+    rewriting = setTimeout(writeHeard, 400);
   }
   render();
 }
