@@ -130,53 +130,75 @@ header{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,540px
 <style>
 /* The song: three cards, the waveform, the whole song under it, and the piano roll. */
 main{--wave:clamp(92px,19vh,156px);flex:1;display:flex;flex-direction:column;gap:8px;margin:8px var(--gap) 0;min-height:0;position:relative}
-#wave{flex:0 0 var(--wave);min-height:0;display:block;width:100%;border-radius:12px;touch-action:none;cursor:text}
-main:has(#roll.hidden):has(#sheet.hidden) #wave{flex:1}
+/* The waveform and the whole song under it nearly touch, with small corners where they meet. */
+#wave{flex:0 0 var(--wave);min-height:0;margin-bottom:-4px;display:block;width:100%;border-radius:14px 14px 8px 8px;touch-action:none;cursor:text}
+main:has(#roll.hidden) #wave{flex:1}
 /* The sheet music, a card like the roll, in the app's colours, above it; the notes playing take their hand's colour. */
-#sheet{flex:none;height:170px;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;position:relative;background:var(--roll);border-radius:12px;cursor:pointer}
+#sheet{flex:0 1 auto;height:170px;min-height:120px;padding-right:30px;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;position:relative;background:var(--roll);border-radius:14px;cursor:pointer}
 #busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.35);font-weight:600;max-width:80%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #busy i{flex:none;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-#roll{flex:1;min-height:100px;display:block;width:100%;border-radius:12px;touch-action:none}
-#over{height:34px;display:block;width:100%;border-radius:10px;touch-action:none;cursor:grab}
-/* Where the notes come from, or what is wrong with them: over the roll's top right corner, taking no room. */
-#badge{flex:none;align-self:flex-end;position:relative;top:8px;right:8px;z-index:1;height:26px;min-height:0;margin-bottom:-34px;padding:0 11px;border-radius:13px;background:var(--dock);color:var(--muted);font-size:var(--fs-s);font-weight:600}
-#badge:hover{background:var(--strip)}
+#roll{flex:1;min-height:100px;display:block;width:100%;border-radius:14px;touch-action:none}
+#over{height:24px;display:block;width:100%;border-radius:8px;touch-action:none;cursor:grab}
+/* An eye in each panel's top right corner, taking no room, hides it: there while the mouse is on the panel (always, but bare, on a touch screen). Hidden, a thin bar with its name brings the panel back; the waveform's eye is among its controls (.zoom) and, hidden, on the whole song's strip, which stays. */
+.eye{flex:none;align-self:flex-end;position:relative;top:7px;right:8px;z-index:2;width:20px;min-width:0;height:20px;min-height:0;margin-bottom:-28px;padding:0;display:grid;place-items:center;border-radius:6px;color:var(--muted)}
+.eye .i{width:14px;height:14px}
+.eye span,.eye[aria-pressed=true] .off{display:none}
+.eye[data-show=wave]{top:1px}
+.eye[data-show=wave][aria-pressed=true]{display:none}
+.eye[aria-pressed=true]{background:var(--dock);color:var(--muted);opacity:0;transition:opacity .12s}
+.eye:hover,.eye[aria-pressed=true]:hover{color:var(--ink)}
+.eye:focus-visible,.eye:hover,main:has(#sheet:hover) .eye[data-show=sheet],main:has(#roll:hover,#badge:hover) .eye[data-show=roll]{opacity:1}
+@media(hover:none){.eye[aria-pressed=true]{background:none;opacity:.7}.eye::after{content:"";position:absolute;inset:-9px}}
+.eye[aria-pressed=false]:not([data-show=wave]){top:0;right:0;align-self:stretch;width:auto;height:24px;margin-bottom:0;padding:0 11px 0 14px;display:flex;justify-content:space-between;background:var(--roll);border-radius:12px;font-size:var(--fs-s)}
+.eye[aria-pressed=false]:not([data-show=wave]) span{display:inline}
+/* Where the notes come from, or what is wrong with them: a badge in the roll's top right corner, taking no room. */
+#badge{flex:none;align-self:flex-end;position:relative;top:8px;right:8px;z-index:1;height:24px;transition:right .12s;margin-bottom:-32px;padding:0 10px;display:flex;align-items:center;gap:6px;border-radius:12px;background:var(--line);color:var(--muted);font-size:var(--fs-s);font-weight:600;cursor:default}
+/* The badge makes room for the roll's eye. */
+main:has(#roll:hover,#badge:hover,.eye[data-show=roll]:is(:hover,:focus-visible)) #badge{right:34px}
+@media(hover:none){#badge{right:34px}}
 #badge.warn{background:var(--warn-bg);color:var(--warn)}
-#badge .i{width:14px;height:14px;margin:-2px 6px 0 0}
+#badge .i{width:14px;height:14px}
 #badge:not(.warn) .i{display:none}
-/* Zoom and markers: a small pill like the dock's, in the waveform's bottom right corner. */
-.zoom{position:absolute;right:8px;top:calc(var(--wave) - 38px);display:flex;gap:2px;background:var(--dock);border-radius:15px;padding:2px}
-main:has(#roll.hidden):has(#sheet.hidden) .zoom{top:auto;bottom:50px}
+/* Zoom and markers: a small pill like the dock's, in the waveform's bottom right corner, seen like the eyes only while the mouse is there. */
+.zoom{flex:none;align-self:flex-end;position:relative;right:8px;height:30px;margin:-42px 0 4px;display:flex;gap:2px;background:var(--dock);border-radius:15px;padding:2px}
 /* No waveform: the strip has the times and the play head; the pill goes with the waveform. */
 main:has(#wave.hidden) #over{height:56px}
 main:has(#wave.hidden) .zoom{display:none}
+@media(hover:hover){
+  .zoom{opacity:0;transition:opacity .12s}
+  main:has(#wave:hover,#over:hover,.zoom:hover) .zoom,.zoom:has(:focus-visible){opacity:1}
+}
 .zoom button{min-height:26px;min-width:26px;padding:0;border-radius:50%}
 .zoom button:hover{background:var(--strip)}
 .zoom button[aria-pressed=true]{background:var(--accent)}
 .zoom svg.i{width:16px;height:16px}
 /* Fit the view: a frame around the song's wave, or around the loop's coloured block. */
 .zoom .lp{fill:var(--loop-edge);stroke:none}
-/* Dividers between zoom, fit and markers. */
+/* Dividers between hide, fit, markers and zoom. */
 .zoom{align-items:center}
-#fitSong::before,#addMark::before{content:"";position:absolute;left:-3px;top:5px;bottom:5px;width:1px;background:var(--line)}
-#fitSong,#addMark{position:relative;margin-left:5px}
+#fitSong::before,#addMark::before,#zoomOut::before{content:"";position:absolute;left:-3px;top:5px;bottom:5px;width:1px;background:var(--line)}
+#fitSong,#addMark,#zoomOut{position:relative;margin-left:5px}
 .drop{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 12%,transparent);border:2px dashed var(--accent);border-radius:12px;font-weight:700;color:var(--accent);pointer-events:none}
 .tip{position:absolute;z-index:5;pointer-events:none;background:var(--ink);color:var(--panel);font-size:var(--fs-s);padding:3px 8px;border-radius:6px;white-space:nowrap}
 </style>
 <main id="view">
+  <button class="eye" data-show="wave"><span>Waveform</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/><path class="off" d="M4 4l16 16"/></svg></button>
   <canvas id="wave" aria-label="Waveform: click to jump, drag to set a loop"></canvas>
-  <canvas id="over" aria-label="Whole song: drag to move the view"></canvas>
-  <div id="sheet" class="hidden" aria-label="Sheet music: click a note to jump to it"></div>
-  <button id="badge" class="hidden" aria-haspopup="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.01"/></svg><span></span></button>
-  <canvas id="roll" aria-label="Piano roll of the song's notes"></canvas>
   <div class="zoom">
-    <button id="zoomOut" data-key="zoomOut" title="Zoom out" aria-label="Zoom out"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
-    <button id="zoomIn" data-key="zoomIn" title="Zoom in" aria-label="Zoom in"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
+    <button data-show="wave" title="Hide the waveform" aria-label="Hide the waveform"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></svg></button>
     <button id="fitSong" data-key="fitSong" title="Fit the view to the whole song" aria-label="Fit the view to the whole song"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4M9 10.5v3M12 8v8M15 10.5v3"/></svg></button>
     <button id="fitLoop" data-key="fitLoop" title="Fit the view to the loop" aria-label="Fit the view to the loop"><svg class="i" viewBox="0 0 24 24"><rect class="lp" x="8.5" y="8" width="7" height="8" rx="1"/><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></svg></button>
     <button id="addMark" aria-pressed="false" title="Add a marker" aria-label="Add or remove a marker"><svg class="i" viewBox="0 0 24 24"><path d="M6 21V4h11l-2 4 2 4H6"/></svg></button>
+    <button id="zoomOut" data-key="zoomOut" title="Zoom out" aria-label="Zoom out"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+    <button id="zoomIn" data-key="zoomIn" title="Zoom in" aria-label="Zoom in"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
   </div>
+  <canvas id="over" aria-label="Whole song: drag to move the view"></canvas>
+  <button class="eye" data-show="sheet"><span>Sheet music</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/><path class="off" d="M4 4l16 16"/></svg></button>
+  <div id="sheet" class="hidden" aria-label="Sheet music: click a note to jump to it"></div>
+  <button class="eye" data-show="roll"><span>Piano roll</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/><path class="off" d="M4 4l16 16"/></svg></button>
+  <div id="badge" class="hidden"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17v.01"/></svg><span></span></div>
+  <canvas id="roll" aria-label="Piano roll of the song's notes"></canvas>
   <div id="drop" class="drop hidden">Drop a song to open it</div>
   <div id="tip" class="tip hidden"></div>
   <div id="busy" class="hidden" role="status" aria-live="polite"><i></i><span></span></div>
@@ -190,9 +212,9 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 .dock{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
 .seg{height:var(--seg);display:grid;align-items:end;position:relative}
 .seg.open{z-index:5}
-.panel{display:flex;min-height:var(--seg);background:var(--dock);border-radius:8px;overflow:hidden}
-.seg:first-child .panel{border-radius:calc(var(--seg)/2) 8px 8px calc(var(--seg)/2)}
-.seg:last-child .panel{border-radius:8px calc(var(--seg)/2) calc(var(--seg)/2) 8px}
+.panel{display:flex;min-height:var(--seg);background:var(--dock);border-radius:6px;overflow:hidden}
+.seg:first-child .panel{border-radius:calc(var(--seg)/2) 6px 6px calc(var(--seg)/2)}
+.seg:last-child .panel{border-radius:6px calc(var(--seg)/2) calc(var(--seg)/2) 6px}
 .seg.open .panel{border-top-left-radius:20px;border-top-right-radius:20px;box-shadow:0 -6px 24px rgba(0,0,0,.25)}
 .body{display:flex;flex-direction:column;justify-content:flex-end;padding:0 8px}
 .srow{display:flex;align-items:center;gap:2px;height:var(--seg)}
@@ -313,9 +335,8 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 @media(max-width:480px){
   footer{--play:54px;--b:32px}
   .chip .cap{font-size:10px;letter-spacing:0}
-  .dock{gap:3px}
   .chip::before,.chip::after{display:none}
-  .dock .chip{padding:0 2px}
+  .dock .chip{min-width:0;padding:0}
   .chip .v .u{display:none}
   .player .panel{padding:0 3px}
   .dock #play{margin:-4px 2px}

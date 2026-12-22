@@ -70,7 +70,7 @@ const ACTIONS = {
   loopBack: ["PageUp", () => moveLoop(-1)],
   loopFwd: ["PageDown", () => moveLoop(1)],
   mark: ["m", () => toggleMark()],
-  roll: ["n", () => notesAction()],
+  roll: ["n", () => showPanel("roll")],
   metro: ["k", () => metroToggle()],
   tap: ["t", () => tap()],
   open: ["o", () => openMenu()],
@@ -648,6 +648,7 @@ const roll = $("roll");
 const over = $("over");
 const RULER = 22;
 const KEYS_W = 44;
+const KEYS_GAP = 2; // the separator between the notes and the keyboard
 /* ---------- A MIDI keyboard ---------- */
 
 // The keys held on a connected MIDI keyboard: key -> its sound (null when silent).
@@ -1133,7 +1134,7 @@ function drawRoll(now) {
   c.drawImage(layer("roll", w, h, key, (o) => drawRollLayer(o, w, h, row, top, shift)), 0, 0, w, h);
   c.save();
   c.beginPath();
-  c.roundRect(KEYS_W + KEYS_GAP, 0, w - KEYS_W - KEYS_GAP, h, 10);
+  c.roundRect(KEYS_W + KEYS_GAP, 0, w - KEYS_W - KEYS_GAP, h, [0, 14, 14, 0]);
   c.clip();
   c.fillStyle = colors.ink;
   c.fillRect(Math.round(xAt(now)) - 1, 0, 2, h);
@@ -1169,7 +1170,7 @@ function drawRoll(now) {
   }
   c.save();
   c.beginPath();
-  c.roundRect(0, 0, KEYS_W, h, 10);
+  c.roundRect(0, 0, KEYS_W, h, [14, 0, 0, 14]);
   c.clip();
   drawKeyboard(c, h, row, top, sounding);
   c.restore();
@@ -1180,8 +1181,10 @@ function drawRollLayer(c, w, h, row, top, shift) {
   const { low, high } = rollRange;
   c.fillStyle = colors.bg;
   c.fillRect(0, 0, w, h);
+  c.fillStyle = colors.line;
+  c.fillRect(KEYS_W, 0, KEYS_GAP, h);
   c.beginPath();
-  c.roundRect(KEYS_W + KEYS_GAP, 0, w - KEYS_W - KEYS_GAP, h, 10);
+  c.roundRect(KEYS_W + KEYS_GAP, 0, w - KEYS_W - KEYS_GAP, h, [0, 14, 14, 0]);
   c.clip();
   c.fillStyle = colors.roll;
   c.fillRect(0, 0, w, h);
@@ -1280,8 +1283,7 @@ function drawKeyboard(c, h, row, top, sounding) {
 // falling onto it. White keys all the same width, black keys narrower on
 // their boundary, and every note exactly as wide as its key. Now is the
 // bottom of the notes' card; time runs up at the waveform's scale, so
-// its zoom sets the speed, but never more than FALL_SECONDS at once. The keyboard and the notes are two cards, KEYS_GAP apart.
-const KEYS_GAP = 6;
+// its zoom sets the speed, but never more than FALL_SECONDS at once.
 const FALL_SECONDS = 4; // the most time the falling notes show ahead
 const fallPps = (hit) => Math.max(st.view.pps, hit / FALL_SECONDS);
 const BLACK_W = 0.6; // a black key's width, in white keys
@@ -1327,9 +1329,11 @@ function drawFalling(now) {
   const yAt = (t) => hit - (t - now) * pps;
   c.fillStyle = colors.bg;
   c.fillRect(0, 0, w, h);
+  c.fillStyle = colors.line;
+  c.fillRect(0, hit, w, KEYS_GAP);
   c.save();
   c.beginPath();
-  c.roundRect(0, 0, w, hit, 10);
+  c.roundRect(0, 0, w, hit, [14, 14, 0, 0]);
   c.clip();
   c.fillStyle = colors.roll;
   c.fillRect(0, 0, w, hit);
@@ -1382,7 +1386,7 @@ function drawFalling(now) {
   const kh = h - keyTop;
   c.save();
   c.beginPath();
-  c.roundRect(0, keyTop, w, kh, 10);
+  c.roundRect(0, keyTop, w, kh, [0, 0, 14, 14]);
   c.clip();
   c.fillStyle = "#fbfaf7";
   c.fillRect(0, keyTop, w, kh);
@@ -1458,7 +1462,7 @@ function drawOver(now) {
   c.lineWidth = 2;
   // Rounded like the strip's own corners, so its frame is whole at both ends.
   c.beginPath();
-  c.roundRect(x0 + 1, top + 1, Math.max(4, x1 - x0 - 2), h - top - 2, 9);
+  c.roundRect(x0 + 1, top + 1, Math.max(4, x1 - x0 - 2), h - top - 2, 7);
   c.stroke();
 }
 
@@ -1833,11 +1837,16 @@ function setHands(hands) {
   else renderNotes();
 }
 
-function notesAction() {
-  st.roll = !st.roll;
-  store.set("roll", st.roll);
+// A panel hidden or shown: "wave", "sheet" or "roll".
+function showPanel(id) {
+  st[id] = !st[id];
+  store.set(id, st[id]);
   renderNotes();
 }
+$("view").addEventListener("click", (e) => {
+  const eye = e.target.closest("[data-show]");
+  if (eye) showPanel(eye.dataset.show);
+});
 
 // A MIDI file of the notes (120 BPM, 960 ticks a second), shifted with the
 // pitch: one track per hand, right then left, as a piano score has them.
@@ -1995,20 +2004,20 @@ function renderPlay() {
   draw();
 }
 
-// The badge on the roll: where the notes come from or, first, what is wrong
-// with them; and why, in one line.
+// The caption on the roll: where the notes come from or, first, what is
+// wrong with them; more on hover.
 function aboutNotes() {
-  if (st.notesState === "error") return ["No notes", "Something went wrong while listening.", true];
+  if (st.notesState === "error") return ["Listening failed", "The notes could not be looked for in the recording.", true];
   const heard = !st.midi && !st.score; // the notes come from the recording alone
-  if (heard && !st.all.length) return ["No notes", "Try a higher note sensitivity.", true];
+  if (heard && !st.all.length) return ["No notes found", "Try a higher note sensitivity.", true];
   // The score sits badly on the recording: another arrangement or song.
-  if (st.score && st.placed?.heard < 0.6) return ["Poor match", `Only ${Math.round(st.placed.heard * 100)} % of the file's notes are in the recording.`, true];
-  if (heard && !st.bpmFound && !st.bpmMine) return ["No sheet", "No tempo found: try setting it.", true];
+  if (st.score && st.placed?.heard < 0.6) return ["Poor match with the recording", `Only ${Math.round(st.placed.heard * 100)} % of the file's notes are in the recording.`, true];
+  if (heard && !st.bpmFound && !st.bpmMine) return ["No sheet: no tempo found", "Try setting the tempo.", true];
   const fit = st.score ? st.score.fit : st.fit;
-  if (!page() && fit !== null) return ["No sheet", `Only ${Math.round(fit * 100)} % of the notes keep a steady beat.`, true];
-  return heard ? ["Heard", "Notes found by listening: some may be wrong."] : ["Written", "Notes read from the file."];
+  if (!page() && fit !== null) return ["No sheet: no steady beat", `Only ${Math.round(fit * 100)} % of the notes keep one.`, true];
+  if (heard) return ["Notes heard in the recording", "Some may be wrong: a companion file has the exact ones."];
+  return [SHEET.test(st.score?.name ?? st.name) ? "Notes from the score" : "Notes from the MIDI file", ""];
 }
-$("badge").onclick = () => openPop($("badge"), `<p>${text($("badge").title)}</p>`, () => {});
 
 function renderNotes() {
   const el = $("notesState");
@@ -2043,6 +2052,13 @@ function renderNotes() {
   $("midiKind").textContent = st.score ? kindOf(st.score.name)[1] || "Companion" : "";
   $("midi").title = st.score ? `Companion file: ${st.score.name}` : "";
   showProgress();
+  for (const eye of document.querySelectorAll(".eye")) {
+    const { show } = eye.dataset;
+    eye.classList.toggle("hidden", show === "sheet" && !page());
+    eye.setAttribute("aria-pressed", String(st[show]));
+    eye.title = `${st[show] ? "Hide" : "Show"} the ${eye.textContent.toLowerCase()}`;
+    eye.setAttribute("aria-label", eye.title);
+  }
   roll.classList.toggle("hidden", !st.roll);
   wave.classList.toggle("hidden", !st.wave);
   $("sheet").classList.toggle("hidden", !sheetOn());
@@ -2152,7 +2168,6 @@ const METERS = [2, 3, 4, 6];
 const meterName = (b) => (b === 6 ? "6/8" : b + "/4");
 
 // A row that turns one thing on or off.
-const sw = (id, label, on) => `<button class="sw" role="switch" data-show="${id}" aria-checked="${on}">${label}<i></i></button>`;
 // The release's notes (changelog/<version>.json), read when first asked for.
 let news;
 const HEADINGS = { add: "Added", change: "Changed", fix: "Fixed", remove: "Removed" };
@@ -2193,10 +2208,7 @@ function moreMenu(view = "main") {
             `<div class="line keys">${label} <div>${ids.map((id) => `<button data-bind="${id}" aria-pressed="${capturing === id}">${capturing === id ? "Press a key" : keyLabel(keymap[id])}</button>`).join("")}</div></div>`,
         ).join("")}</div><hr><button data-act="keysReset">Back to the default keys</button>`
       : [
-          `<h3>Show</h3>`,
-          sw("wave", "Waveform", st.wave),
-          sw("roll", "Piano roll", st.roll),
-          page() ? sw("sheet", "Sheet music", st.sheet) : "",
+          `<h3>View</h3>`,
           sheetOn() && page().tabs.length ? `<div class="line">Sheet <div>${[["both", "Both"], ["notes", "Notes"], ["tab", "Tab"]].map(([id, label]) => `<button data-notation="${id}" aria-pressed="${st.notation === id}">${label}</button>`).join("")}</div></div>` : "",
           st.roll ? `<div class="line">Roll <div><button data-roll="v" title="Keys on the left, time across" aria-pressed="${st.rollDir === "v"}">Sideways</button><button data-roll="h" title="Notes fall onto the keys" aria-pressed="${st.rollDir === "h"}">Falling</button></div></div>` : "",
           hasHands() ? `<div class="line">Hands <div>${[["both", "Both"], ["L", "Left"], ["R", "Right"]].map(([id, label]) => `<button data-hands="${id}" aria-pressed="${st.hands === id}">${label}</button>`).join("")}</div></div>` : "",
@@ -2222,7 +2234,6 @@ function moreMenu(view = "main") {
     if (d.roll) store.set("rollDir", (st.rollDir = d.roll)), renderNotes();
     if (d.hands) setHands(d.hands);
     if (d.notation) store.set("notation", (st.notation = d.notation)), renderNotes();
-    if (d.show) store.set(d.show, (st[d.show] = !st[d.show])), renderNotes();
     if (d.act === "midi") return closePop(), saveMidi();
     if (d.act === "xml") return closePop(), saveFile(`${(st.score?.name ?? st.name).replace(/\.[^.]+$/, "")}.musicxml`, new TextEncoder().encode(page().xml), "application/vnd.recordare.musicxml+xml");
     if (d.act === "clearLoop") (st.loop = { a: null, b: null, on: false }), retune();
