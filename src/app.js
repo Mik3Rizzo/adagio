@@ -167,7 +167,7 @@ const st = {
   muted: false,
   notes: [], // the notes shown, sorted by start: `all`, or one hand's
   all: [], // every note of the song
-  alone: null, // a companion file that is the song itself: { notes, name, bars, page, division, bytes }
+  alone: null, // a companion file that is the song itself: { name, bytes }
   hands: "both", // the hands shown and, of a MIDI file's notes, heard: "both", "L" or "R"
   bpmMine: false, // the tempo was set by the user for this song (else read or heard)
   bars: [], // where the bars start, in seconds, when a MIDI file says
@@ -332,8 +332,8 @@ function applyVolume() {
 /* ---------- Opening a song ---------- */
 
 // What is kept of the songs opened, in the browser (IndexedDB): the last
-// RECENT recordings themselves, to open again from the song menu, and each
-// recording's MIDI file, under the hash of the recording's file. Where the
+// RECENT songs themselves, to open again from the song menu, and each
+// recording's companion file, under the hash of the recording's file. Where the
 // browser won't store, nothing is kept and nothing fails.
 const RECENT = 6;
 const kept = (() => {
@@ -367,21 +367,32 @@ async function remember(hash, file) {
   await kept.put("songs", hash, { hash, name: file.name, file, at: Date.now() });
   for (const old of (await recentSongs()).slice(RECENT)) kept.del("songs", old.hash);
 }
-// The song button: the file picker, after the recent songs when there are some.
+const openRecent = (song) => openFile(new File([song.file], song.name, { type: song.file.type }));
+// The recent songs go, with the companion files and the notes heard kept for them.
+function forget() {
+  kept.clear("songs");
+  kept.clear("midis");
+  const heard = indexedDB.open("learnote"); // the worker's (notes-worker.js)
+  heard.onupgradeneeded = () => heard.transaction.abort(); // not there yet: the worker makes it
+  heard.onsuccess = () => {
+    heard.result.transaction("heard", "readwrite").objectStore("heard").clear();
+    heard.result.close();
+  };
+}
+// The song button's menu: a file, the recent songs, the demo.
 async function openMenu() {
   const songs = await recentSongs();
-  if (!songs.length) return pick();
-  const html = `<button data-act="file">Open a file\u2026</button><h3>Recent</h3>${songs.map((s, i) => `<button data-recent="${i}">${text(s.name)}</button>`).join("")}<hr><button data-act="forget">Forget the recent songs</button>`;
+  const recent = songs.length ? `<h3>Recent</h3>${songs.map((s, i) => `<button data-recent="${i}">${text(s.name)}</button>`).join("")}` : "";
+  const html = `<button data-act="file">Open a file\u2026</button>${recent}<hr><button data-act="demo">Demo: Canon in D</button>${songs.length ? `<hr><button data-act="forget">Forget the recent songs</button>` : ""}`;
   openPop($("open"), html, (d) => {
     closePop();
     if (d.act === "file") return pick();
-    if (d.act === "forget") return kept.clear("songs");
-    const song = songs[+d.recent];
-    if (song) openFile(new File([song.file], song.name, { type: song.file.type }));
+    if (d.act === "forget") return forget();
+    if (d.act === "demo") return openDemo();
+    openRecent(songs[+d.recent]);
   });
 }
 
-let opening = null; // the song being opened, if one is
 // Score files (sheet music, tablature): read by sheet.js, loaded with the
 // first one. Their notes then go the way a MIDI file's do.
 const SHEET = /\.(musicxml|mxl|xml|gp|gp3|gp4|gp5|gpx)$/i;
@@ -452,67 +463,76 @@ async function steady(notes, tempos) {
   }
   return { page: null, fit };
 }
-const openFile = (file) => file && busy(`Opening ${file.name}\u2026`, () => readFile(file));
-async function readFile(file) {
-  const alone = wanted; // set by "+ Song": this file is that companion's recording
-  wanted = null;
-  const solo = soloNext; // the recording was taken away: this companion is the song now
-  soloNext = false;
-  // A MIDI file is a score for the recording that is open, or with none
-  // (the demo, or another MIDI file) the song itself.
-  const start = new Uint8Array(await file.slice(0, 16).arrayBuffer());
-  if (isMidi(start) || SHEET.test(file.name)) {
-    await opening; // a song still being read comes first: this may be its score
-    try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const { notes, bars, page, division, bpm, fit } = await companion(bytes, file.name);
-      if (st.buffer && st.key !== "demo" && !st.midi && !solo) {
-        setScore(notes, file.name, bars, page, division, bytes, fit);
-        if (st.hash && notes.length) kept.put("midis", st.hash, { name: file.name, bytes }); // it comes back with the song
-      } else if (notes.length) {
-        setStatus(file.name, "Reading…");
-        await new Promise((done) => setTimeout(done)); // the status shows before the work
-        await setSong(tones(notes, notes.reduce((most, n) => Math.max(most, n.ring), 0) + 1), file.name, `${file.name}|${file.size}`, null, notes, bars, page);
-        st.alone = { notes, name: file.name, bars, page, division, bytes, fit };
-        st.fit = fit;
-        renderNotes();
-        setBpm(bpm, true);
-      }
-    } catch (error) {
-      setStatus(file.name, "Couldn't read this file");
-      console.warn(error);
-    }
-    return;
-  }
-  setStatus(file.name, "Decoding…");
-  let opened;
-  opening = new Promise((done) => (opened = done));
+// A MIDI or score file, not a recording.
+const isCompanion = async (file) => SHEET.test(file.name) || isMidi(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
+// A file opened is the song, whatever its kind. `beside`: the companion file
+// to open with it, when it is a recording.
+const openFile = (file, beside = null) => file && busy(`Opening ${file.name}\u2026`, () => readFile(file, beside));
+// Files dropped together: a recording and its companion go together.
+async function openFiles(files) {
+  if (files.length < 2) return openFile(files[0]);
+  const companions = await Promise.all(files.map(isCompanion));
+  const song = files.find((_, i) => !companions[i]);
+  const beside = files.find((_, i) => companions[i]);
+  return song ? openFile(song, beside) : openFile(beside);
+}
+const unread = (name, why = "it can't be read") => openPop($("open"), `<p>${text(name)}: ${why}.</p>`, () => {});
+let opens = 0; // the songs opened so far: only the last one chosen is shown
+// Answers false when the file can't be opened: the song before it stays.
+// `keep`: it goes among the recent songs.
+async function readFile(file, beside, keep = true) {
+  const mine = ++opens;
+  const late = () => mine !== opens;
   try {
     const data = await file.arrayBuffer();
     // The file's SHA-256, to tell songs apart for sure (taken before decoding empties the data).
     const digest = crypto.subtle ? await crypto.subtle.digest("SHA-256", data) : null;
     const hash = digest && Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+    const key = `${file.name}|${file.size}`;
+    if (await isCompanion(file)) {
+      const bytes = new Uint8Array(data);
+      const { notes, bars, page, bpm, fit } = await companion(bytes, file.name);
+      if (late()) return true;
+      if (!notes.length) return unread(file.name, "it has no notes"), false;
+      await setSong(tones(notes, notes.reduce((most, n) => Math.max(most, n.ring), 0) + 1), file.name, key, null, notes, bars, page);
+      if (late()) return true;
+      st.alone = { name: file.name, bytes };
+      st.fit = fit;
+      renderNotes();
+      setBpm(bpm, true);
+      if (hash && keep) remember(hash, file);
+      return true;
+    }
     const decoder = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100);
     const buffer = await decoder.decodeAudioData(data);
-    await setSong(buffer, file.name, `${file.name}|${file.size}`, hash);
-    if (alone) {
-      setScore(alone.notes, alone.name, alone.bars, alone.page, alone.division, alone.bytes, alone.fit);
-      if (hash) kept.put("midis", hash, { name: alone.name, bytes: alone.bytes });
-    }
-    if (hash) {
-      remember(hash, file);
-      // The MIDI file it had last time.
-      const midi = await kept.get("midis", hash);
-      if (midi && st.hash === hash && !st.score) {
-        const { notes, bars, page, division, fit } = await companion(midi.bytes, midi.name);
-        if (st.hash === hash && !st.score) setScore(notes, midi.name, bars, page, division, midi.bytes, fit);
-      }
-    }
+    if (late()) return true;
+    await setSong(buffer, file.name, key, hash);
+    if (late()) return true;
+    if (hash && keep) remember(hash, file);
+    // Its companion: the one opened with it, else the one it had last time.
+    const midi = beside ? { name: beside.name, bytes: new Uint8Array(await beside.arrayBuffer()) } : hash && (await kept.get("midis", hash));
+    if (midi && !late()) await addCompanion(midi.name, midi.bytes);
+    return true;
   } catch (error) {
-    setStatus(file.name, "Couldn't read this file");
     console.warn(error);
+    if (late()) return true;
+    unread(file.name);
+    return false;
   }
-  opened();
+}
+// A companion file for the recording that is open; it comes back with it.
+async function addCompanion(name, bytes) {
+  const { key, hash } = st;
+  try {
+    const { notes, bars, page, division, fit } = await companion(bytes, name);
+    if (st.key !== key) return; // another song was opened meanwhile
+    if (!notes.length) return unread(name, "it has no notes");
+    setScore(notes, name, bars, page, division, bytes, fit);
+    if (hash) kept.put("midis", hash, { name, bytes });
+  } catch (error) {
+    console.warn(error);
+    if (st.key === key) unread(name);
+  }
 }
 
 // A clear notice over the views while work that takes a moment is done.
@@ -591,7 +611,7 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
   st.rate = saved.rate ?? 1;
   st.bpmFound = 0; // this song's own tempo: not read or heard yet
   st.bpmMine = saved.bpm > 0; // the tempo is one the user set for this song
-  if (st.bpmMine) st.metro.bpm = saved.bpm;
+  st.metro.bpm = st.bpmMine ? saved.bpm : store.get("bpm", 120);
   st.semis = saved.semis ?? 0;
   st.cents = saved.cents ?? 0;
   st.part = saved.part ?? null;
@@ -600,6 +620,7 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
   setStatus(name, `${fmt(st.duration, false)} · ${Math.round(buffer.sampleRate / 100) / 10} kHz`);
   fitSong();
   if (st.stretch) await loadIntoStretch();
+  if (st.song !== buffer) return; // another song was opened meanwhile
   render();
   if (!notes) return findNotes(); // always: the notes come in while you listen
   setNotes(notes);
@@ -652,22 +673,24 @@ function tones(notes, seconds) {
   return buffer;
 }
 
-// A short tune made here, so the player opens ready to try: a melody over
-// a bass and chords.
-async function demoSong() {
-  const notes = [];
-  const tone = (pitch, start, length, level) => notes.push({ pitch, start, end: start + length, amplitude: level / 0.2 });
-  const chords = [[48, [60, 64, 67]], [45, [57, 60, 64]], [41, [57, 60, 65]], [43, [59, 62, 67]]];
-  const melody = [76, 74, 72, 74, 76, 76, 76, 0, 74, 74, 74, 0, 76, 79, 79, 0, 76, 74, 72, 74, 76, 76, 76, 76, 74, 74, 76, 74, 72, 0, 0, 0];
-  for (let bar = 0; bar < 8; bar++) {
-    const [bass, chord] = chords[bar % 4];
-    tone(bass, bar * 2, 1.9, 0.16);
-    for (let k = 0; k < 4; k++) for (const m of chord) tone(m, bar * 2 + k * 0.5, 0.4, 0.035);
-  }
-  melody.forEach((m, i) => m && tone(m, i * 0.5, 0.45, 0.14));
-  await setSong(tones(notes, 16), "Demo tune", "demo");
-  $("fname").title = "A short tune made here to try it out: open your own song, or drop it on the page";
-}
+// Pachelbel's Canon in D, so the player opens ready to try: a piano
+// recording (downloaded, not kept here) with its score, and a guitar score
+// with its tablature. The recording: Lee Galloway, CC BY-SA 3.0.
+const DEMO = "https://upload.wikimedia.org/wikipedia/commons/6/62/Pachelbel%27s_Canon.ogg"; // its recording
+const openDemo = () =>
+  busy("Loading\u2026", async () => {
+    const mine = ++opens;
+    const get = async (url, wait) => {
+      const answer = await fetch(url, { signal: AbortSignal.timeout(wait) });
+      if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
+      return new File([await answer.blob()], `Canon in D${url.slice(url.lastIndexOf("."))}`);
+    };
+    // Without its recording (offline, or a slow line) the score plays alone.
+    const [page, song] = await Promise.all([get("demo/canon.musicxml", 60000), get(DEMO, 20000)].map((p) => p.catch((error) => console.warn(error))));
+    if (mine !== opens) return;
+    if (!page) return unread("Canon in D");
+    if (!(song && (await readFile(song, page, false)))) await readFile(page, null, false);
+  });
 
 /* ---------- The view: waveform, piano roll, overview ---------- */
 
@@ -2000,8 +2023,8 @@ const tempo = () => st.metro.bpm * (st.metro.follow ? st.rate : 1);
 // `found`: the tempo is the song's own (read from its MIDI file or score,
 // or heard in it), not the user's: it gives way to one they set.
 function setBpm(v, found = false) {
-  if (found && !(v > 0)) return;
-  if (found && v > 0) st.bpmFound = clamp(Math.round(v), 30, 300); // the song's own: Tempo goes back to it
+  if (found) st.bpmFound = v > 0 ? clamp(Math.round(v), 30, 300) : 0; // the song's own: Tempo goes back to it
+  if (found && !(v > 0)) v = store.get("bpm", 120); // none found
   if (found && st.bpmMine) return render();
   st.metro.bpm = clamp(Math.round(v), 30, 300);
   if (!found) {
@@ -2103,7 +2126,7 @@ function renderNotes() {
   for (const b of $("source").children) b.setAttribute("aria-pressed", String(b.dataset.source === st.source));
   $("addSong").classList.toggle("hidden", !(st.midi && st.alone));
   // The song's MIDI file, or the way to add one to a recording.
-  const recording = !!st.buffer && st.key !== "demo" && !st.midi;
+  const recording = !!st.buffer && !st.midi;
   $("addMidi").classList.toggle("hidden", !recording || !!st.score);
   // Both files as chips, each with its way out; one file alone is the song, and stays.
   $("midi").classList.toggle("hidden", !st.score);
@@ -2258,7 +2281,7 @@ const ABOUT = `<div class="about"><div class="hero"><div class="name"><h2>${$("b
 <div class="links"><a href="https://github.com/Mik3Rizzo/adagio" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>Source</a><a href="https://ko-fi.com/michelerizzo" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 7h13v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM16 9h2a3 3 0 0 1 0 6h-2"/><path fill="currentColor" d="M9.5 10.9c-.9-1.3-2.9-.6-2.9 1 0 1.5 2.9 3.4 2.9 3.4s2.9-1.9 2.9-3.4c0-1.6-2-2.3-2.9-1z"/></svg>Support</a></div></div>
 <p>A practice player for learning songs, in your browser.</p>
 <p class="dim">Copyright (C) 2026 Michele Rizzo, under GNU AGPL 3.0.</p>
-<p class="dim built">Built on Signalsmith Stretch, Basic Pitch, ONNX Runtime Web, alphaTab, Bravura, Libre Bodoni and the Salamander Grand Piano.</p></div>`;
+<p class="dim built">Built on Signalsmith Stretch, Basic Pitch, ONNX Runtime Web, alphaTab, Bravura, Libre Bodoni and the Salamander Grand Piano. Demo recording by Lee Galloway.</p></div>`;
 function moreMenu(view = "main") {
   const html =
     view === "about"
@@ -2377,31 +2400,31 @@ function toggleMark(t = position(), here = markHere(t)) {
 // The file picker, for songs or for MIDI files alone.
 const SONGS = $("file").accept;
 const AUDIO = "audio/*,.mp3,.wav,.flac,.m4a,.ogg,.opus,.aac,.webm,video/mp4";
-function pick(accept = SONGS) {
+function pick(accept = SONGS, use = openFile) {
+  picked = use;
   $("file").accept = accept;
   $("file").value = "";
   $("file").click();
 }
 on("open", () => openMenu());
-// The empty part of the song box opens a song too.
-$("open").parentElement.addEventListener("click", (e) => e.target === e.currentTarget && $("open").click());
-// A song that is a companion file alone gets its recording: the file stays, as the recording's companion.
-let wanted = null;
-let soloNext = false;
+// The song's tag and the empty part of its box open a song too.
+document.querySelector(".songbox").addEventListener("click", (e) => !e.target.closest("button, #midi") && $("open").click());
+let picked = openFile; // what the file picked is for
 on("dropSong", () => {
   const { name, bytes } = st.score ?? {};
-  if (!bytes) return;
-  soloNext = true;
-  openFile(new File([bytes], name));
+  if (bytes) openFile(new File([bytes], name));
 });
-on("addSong", () => ((wanted = st.alone), pick(AUDIO)));
-$("file").addEventListener("cancel", () => (wanted = null));
-on("addMidi", () => pick(".mid,.midi,.musicxml,.mxl,.xml,.gp,.gp3,.gp4,.gp5,.gpx"));
+// A song that is a companion file alone gets its recording: the file stays, as the recording's companion.
+on("addSong", () => {
+  const { name, bytes } = st.alone;
+  pick(AUDIO, (file) => openFile(file, new File([bytes], name)));
+});
+on("addMidi", () => pick(".mid,.midi,.musicxml,.mxl,.xml,.gp,.gp3,.gp4,.gp5,.gpx", (file) => busy(`Opening ${file.name}\u2026`, async () => addCompanion(file.name, new Uint8Array(await file.arrayBuffer())))));
 on("dropMidi", () => {
   if (st.hash) kept.del("midis", st.hash);
   setScore(null);
 });
-$("file").addEventListener("change", (e) => openFile(e.target.files[0]));
+$("file").addEventListener("change", (e) => e.target.files[0] && picked(e.target.files[0]));
 on("play", togglePlay);
 on("toStart", () => seek(looping() ? st.loop.a : 0));
 on("setA", setA);
@@ -2574,7 +2597,7 @@ addEventListener("drop", (e) => {
   e.preventDefault();
   dragDepth = 0;
   $("drop").classList.add("hidden");
-  openFile(e.dataTransfer.files[0]);
+  openFiles([...e.dataTransfer.files]);
 });
 
 new ResizeObserver(() => setView(st.view.start, st.view.pps)).observe(wave);
@@ -2589,7 +2612,12 @@ $("meters").innerHTML = METERS.map((b) => `<button data-beats="${b}">${meterName
 readColors();
 render();
 renderPlay();
-busy("Loading\u2026", demoSong);
+// The last song opened, else the demo.
+busy("Loading\u2026", async () => {
+  const [last] = await recentSongs();
+  if (opens || (last && (await openRecent(last)))) return;
+  await openDemo();
+});
 
 // A PWA's offline cache.
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

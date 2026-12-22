@@ -1,4 +1,5 @@
 # Sheet
+- Demo (`openDemo`): `demo/canon.musicxml`, piano and guitar; the piano is written down from Lee Galloway's recording (Wikimedia Commons, CC BY-SA 3.0, credit required, downloaded and never in the repo), the guitar part is ours and not in the recording. It opens beside the recording, or alone when that can't be fetched. Never kept among the recent songs.
 - alphaTab only reads and draws, loaded on first use; its MIDI file of the score goes through `companion` like any MIDI file.
 - `moveCursor(tick)` takes the MIDI file's ticks; alphaTab counts 960 a quarter note (`scale`, `slack`).
 - `#sheet` shows one line: `showRow` hides every other line's element.

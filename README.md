@@ -51,5 +51,6 @@ Built on:
 - [Bravura](https://github.com/steinbergmedia/bravura), Copyright (c) Steinberg Media Technologies GmbH (SIL OFL 1.1): the music font
 - [Libre Bodoni](https://github.com/impallari/Libre-Bodoni) by Pablo Impallari and Rodrigo Fuenzalida (SIL OFL 1.1): the lettering
 - [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano) by Alexander Holm (CC BY 3.0), as prepared for [Tone.js Piano](https://github.com/tambien/Piano): the piano you play
+- [Pachelbel's Canon](https://commons.wikimedia.org/wiki/File:Pachelbel%27s_Canon.ogg) played by [Lee Galloway](http://www.leegalloway.com/) (CC BY-SA 3.0): the demo; its score, `demo/canon.musicxml`, is written down from it and under the same licence
 
-The libraries and the piano's recordings are loaded from their public hosts, not kept in this repository.
+The libraries, the piano's recordings and the demo's are loaded from their public hosts, not kept in this repository.
