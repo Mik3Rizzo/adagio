@@ -1,10 +1,12 @@
 // A MIDI file's notes written as sheet music: MusicXML for a piano, the
-// right hand on the upper staff. A MIDI file says when keys go down and up,
+// right hand on the upper staff, for a guitar, in tablature, or for both. A MIDI file says when keys go down and up,
 // not how that is written, so this works only for a file whose notes sit on
 // the sixteenth-note grid (made in a notation or sequencer program, not
-// played in): each hand becomes one voice, a chord lasting until its keys
+// played in): each hand, and the guitar, becomes one voice, a chord lasting until its keys
 // come up or the hand's next chord, cut at the bar lines and into the note
 // values that fit, tied. Pure.
+
+import { finger, TUNING } from "./frets.js";
 
 const UNITS = 4; // grid steps (sixteenths) in a quarter note
 const ON_GRID = 0.2; // of a step: how far from the grid a note may start
@@ -29,13 +31,14 @@ const FLATS = [["C", 0], ["D", -1], ["D", 0], ["E", -1], ["E", 0], ["F", 0], ["G
 /**
  * MusicXML for a MIDI file's notes, or null when they aren't on the grid
  * (or there are none).
- * @param {{ tick: number, ticks: number, pitch: number, hand?: "L" | "R" }[]} notes each with its hand
+ * @param {{ tick: number, ticks: number, pitch: number, hand?: "L" | "R", guitar?: boolean }[]} notes each with its hand
  * @param {number} division the file's ticks in a quarter note
  * @param {{ tick: number, beats: number, unit: number }[]} meters its time signatures, in order, the first at tick 0
  * @param {number} bpm its first tempo
+ * @param {"piano" | "tab" | "both"} part what they are written for; "both": the `guitar` notes in tablature, the others for piano
  * @returns {string | null}
  */
-export function engrave(notes, division, meters, bpm) {
+export function engrave(notes, division, meters, bpm, part = "piano") {
   if (!notes.length) return null;
   const step = division / UNITS;
   const on = notes.filter((n) => Math.abs(n.tick / step - Math.round(n.tick / step)) <= ON_GRID).length;
@@ -67,11 +70,11 @@ export function engrave(notes, division, meters, bpm) {
     return `<pitch><step>${letter}</step>${alter ? `<alter>${alter}</alter>` : ""}<octave>${Math.floor(p / 12) - 1}</octave></pitch>`;
   };
 
-  // A hand's music as one line: chords and rests, end to end.
-  const line = (hand) => {
+  // A hand's music, or the guitar's, as one line: chords and rests, end to end.
+  const line = (mine) => {
     const chords = new Map(); // by start
     for (const n of notes) {
-      if ((n.hand ?? "R") !== hand) continue;
+      if (!mine(n)) continue;
       const from = at(n.tick);
       const chord = chords.get(from) ?? chords.set(from, { from, to: from + 1, pitches: new Set() }).get(from);
       chord.to = Math.max(chord.to, at(n.tick + n.ticks));
@@ -111,8 +114,12 @@ export function engrave(notes, division, meters, bpm) {
           const before = p > part.from; // tied from the piece before
           const after = p + steps < part.to; // and to the next
           const ties = `${before ? '<tie type="stop"/>' : ""}${after ? '<tie type="start"/>' : ""}`;
-          const marks = before || after ? `<notations>${before ? '<tied type="stop"/>' : ""}${after ? '<tied type="start"/>' : ""}</notations>` : "";
-          part.pitches.forEach((k, i) => out.push(`<note>${i ? "<chord/>" : ""}${pitch(k)}${tail}${ties}${shape}${marks}</note>`));
+          const tied = `${before ? '<tied type="stop"/>' : ""}${after ? '<tied type="start"/>' : ""}`;
+          part.pitches.forEach((k, i) => {
+            const at = part.held?.[i];
+            const marks = tied + (at ? `<technical><string>${at.string}</string><fret>${at.fret}</fret></technical>` : "");
+            out.push(`<note>${i ? "<chord/>" : ""}${pitch(k)}${tail}${ties}${shape}${marks && `<notations>${marks}</notations>`}</note>`);
+          });
         }
         p += steps;
       }
@@ -129,19 +136,38 @@ export function engrave(notes, division, meters, bpm) {
     return out.join("");
   };
 
-  const right = line("R");
-  const left = line("L");
-  const measures = bars.map((bar, i) => {
-    const time = `<time><beats>${bar.meter.beats}</beats><beat-type>${bar.meter.unit}</beat-type></time>`;
-    const first =
-      i === 0
-        ? `<attributes><divisions>${UNITS}</divisions><key><fifths>${fifths}</fifths></key>${time}<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes><direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${Math.round(bpm)}</per-minute></metronome></direction-type><sound tempo="${Math.round(bpm)}"/></direction>`
-        : bar.meter !== bars[i - 1].meter
-          ? `<attributes>${time}</attributes>`
-          : "";
-    return `<measure number="${i + 1}">${first}${written(right, bar, 1)}<backup><duration>${bar.length}</duration></backup>${written(left, bar, 2)}</measure>`;
+  const isGuitar = (n) => part === "tab" || (part === "both" && !!n.guitar);
+  const parts = [];
+  if (part !== "tab")
+    parts.push({
+      name: "Piano",
+      lines: ["R", "L"].map((hand) => line((n) => !isGuitar(n) && (n.hand ?? "R") === hand)),
+      staves: '<staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>',
+    });
+  if (part !== "piano") {
+    const music = line(isGuitar);
+    const chords = music.filter((p) => p.pitches);
+    finger(chords.map((p) => p.pitches)).forEach((held, i) => {
+      chords[i].held = held;
+      chords[i].pitches = held.map((h) => h.pitch);
+    });
+    const tuning = [...TUNING].reverse().map((p, i) => {
+      const [letter] = names[p % 12];
+      return `<staff-tuning line="${i + 1}"><tuning-step>${letter}</tuning-step><tuning-octave>${Math.floor(p / 12) - 1}</tuning-octave></staff-tuning>`;
+    });
+    parts.push({ name: "Guitar", lines: [music], staves: `<clef><sign>TAB</sign><line>5</line></clef><staff-details><staff-lines>${TUNING.length}</staff-lines>${tuning.join("")}</staff-details>` });
+  }
+  const music = parts.map(({ lines, staves }, p) => {
+    const measures = bars.map((bar, i) => {
+      const time = `<time><beats>${bar.meter.beats}</beats><beat-type>${bar.meter.unit}</beat-type></time>`;
+      const tempo = `<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>${Math.round(bpm)}</per-minute></metronome></direction-type><sound tempo="${Math.round(bpm)}"/></direction>`;
+      const first = i === 0 ? `<attributes><divisions>${UNITS}</divisions><key><fifths>${fifths}</fifths></key>${time}${staves}</attributes>${p ? "" : tempo}` : bar.meter !== bars[i - 1].meter ? `<attributes>${time}</attributes>` : "";
+      return `<measure number="${i + 1}">${first}${lines.map((l, s) => written(l, bar, s + 1)).join(`<backup><duration>${bar.length}</duration></backup>`)}</measure>`;
+    });
+    return `<part id="P${p + 1}">\n${measures.join("\n")}\n</part>`;
   });
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">\n${measures.join("\n")}\n</part></score-partwise>\n`;
+  const list = parts.map(({ name }, p) => `<score-part id="P${p + 1}"><part-name>${name}</part-name></score-part>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="3.1"><part-list>${list.join("")}</part-list>${music.join("\n")}</score-partwise>\n`;
 }
 
 const SEARCH = 0.04; // how far from the tempo given the steady one is looked for

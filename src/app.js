@@ -183,7 +183,8 @@ const st = {
   roll: store.get("roll", true),
   rollDir: store.get("rollDir", "h") === "v" ? "v" : "h", // v: keys on the left, time across; h: keys along the bottom, notes fall
   sheet: store.get("sheet", true), // a score file's sheet music is shown, by the roll
-  notation: store.get("notation", "both"), // of a staff written both ways: both | notes | tab
+  part: null, // the instrument shown and heard: piano | tab (a guitar) | both; null: the song's own
+  own: "piano", // the instruments its notes are for, as its file says: piano | tab | both
   keysIn: store.get("keysIn", true), // a MIDI keyboard is listened to: on until turned off or refused
   wave: store.get("wave", true), // the waveform is shown (the whole-song strip always is)
   page: null, // a song made from a score file: the score read (sheet.js); a recording's is in `score`
@@ -385,31 +386,59 @@ let opening = null; // the song being opened, if one is
 // first one. Their notes then go the way a MIDI file's do.
 const SHEET = /\.(musicxml|mxl|xml|gp|gp3|gp4|gp5|gpx)$/i;
 let sheets = null;
-const page = () => st.score?.page ?? st.page;
+// What is written of the song: { source, own, views, file }. `source`: its
+// notes and their time; `own`: the instruments they are for; `file`: the
+// score file read, if it came from one.
+const paper = () => st.score?.page ?? st.page;
+// The instruments notes are for, and the ones shown: any song can be seen
+// for piano or for guitar, and for both when it has both.
+const ownOf = (notes) => {
+  const guitar = notes.some((n) => n.guitar);
+  return guitar && notes.some((n) => !n.guitar) ? "both" : guitar ? "tab" : "piano";
+};
+const partOf = (own) => (!st.part || (st.part === "both" && own !== "both") ? own : st.part);
+const page = () => paper() && viewOf(paper(), partOf(paper().own));
+// The sheet for an instrument: the file's own staves or, when it has none
+// for it, its notes written for it. Null when they can't be.
+function viewOf(paper, part) {
+  const { source, own, views, file } = paper;
+  if (views[part] !== undefined) return views[part];
+  if (file && (part === "both" || file.players[part].length)) return (views[part] = { ...file, tracks: part === "both" ? [file.players.piano[0], file.players.tab[0]] : file.players[part] });
+  const notes = own === "both" && part !== "both" ? source.notes.filter((n) => !!n.guitar === (part === "tab")) : source.notes;
+  const xml = engrave(notes, source.division, source.meters, source.bpm, part);
+  views[part] = null;
+  if (xml)
+    try {
+      views[part] = { ...sheets.readSheet(new TextEncoder().encode(xml), source.division), xml };
+    } catch (error) {
+      console.warn(error); // no sheet: the notes are still shown
+    }
+  return views[part];
+}
 const sheetOn = () => st.sheet && !!page();
 // A MIDI or score file's notes and bars, and of a score file what is drawn.
 async function companion(raw, name) {
   let read = SHEET.test(name) ? (sheets ??= await import("./sheet.js")).readSheet(raw) : null;
   const { notes, bars, division, meters, bpm } = readMidi(read ? read.midi : raw);
-  read?.hands(notes);
-  if (read) return { notes, bars, page: read, division, bpm, fit: null };
+  read?.mark(notes);
+  giveHands(notes);
+  if (read) return { notes, bars, page: { source: { notes, division, meters, bpm }, own: ownOf(notes), views: {}, file: read }, division, bpm, fit: null };
   // A MIDI file on the grid is written out as a score, to show as one; one
   // played in, when it keeps a steady beat all the same.
   const page = await pageOf(notes, division, meters, bpm);
   return page ? { notes, bars, page, division, bpm, fit: null } : { notes, bars, division, bpm, ...(await steady(notes, [bpm])) };
 }
-// Notes on a grid written as a piano score, to draw: null when they aren't on it.
+// Which hand plays each note, where the file doesn't say: a guess. (A guitar
+// beside a piano has none.)
+function giveHands(notes) {
+  const mine = ownOf(notes) === "both" ? notes.filter((n) => !n.guitar) : notes;
+  if (!handsFromTracks(mine) && !mine.every((n) => n.hand)) assignHands(mine);
+}
+// Notes on a grid written as a score, to draw: null when they aren't on it.
 async function pageOf(notes, division, meters, bpm) {
-  const xml = engrave(knowsHands(notes) ? notes : assignHands(notes.map((n) => ({ ...n }))), division, meters, bpm);
-  if (!xml) return null;
-  try {
-    const read = (sheets ??= await import("./sheet.js")).readSheet(new TextEncoder().encode(xml), division);
-    read.xml = xml;
-    return read;
-  } catch (error) {
-    console.warn(error); // no sheet: the notes are still shown
-    return null;
-  }
+  sheets ??= await import("./sheet.js");
+  const page = { source: { notes, division, meters, bpm }, own: ownOf(notes), views: {} };
+  return viewOf(page, page.own) && page;
 }
 // The same for notes with no grid (heard, or played in), when they keep a
 // steady beat near one of the tempos: the score with its bars and ticks.
@@ -423,8 +452,6 @@ async function steady(notes, tempos) {
   }
   return { page: null, fit };
 }
-// Whether the notes say which hand plays them: two tracks, or two staves.
-const knowsHands = (notes) => handsFromTracks(notes) || (notes.length > 0 && notes.every((n) => n.hand));
 const openFile = (file) => file && busy(`Opening ${file.name}\u2026`, () => readFile(file));
 async function readFile(file) {
   const alone = wanted; // set by "+ Song": this file is that companion's recording
@@ -445,7 +472,6 @@ async function readFile(file) {
       } else if (notes.length) {
         setStatus(file.name, "Reading…");
         await new Promise((done) => setTimeout(done)); // the status shows before the work
-        if (!knowsHands(notes)) assignHands(notes);
         await setSong(tones(notes, notes.reduce((most, n) => Math.max(most, n.ring), 0) + 1), file.name, `${file.name}|${file.size}`, null, notes, bars, page);
         st.alone = { notes, name: file.name, bars, page, division, bytes, fit };
         st.fit = fit;
@@ -568,6 +594,7 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
   if (st.bpmMine) st.metro.bpm = saved.bpm;
   st.semis = saved.semis ?? 0;
   st.cents = saved.cents ?? 0;
+  st.part = saved.part ?? null;
   setNotes([]);
   st.notesState = "idle";
   setStatus(name, `${fmt(st.duration, false)} · ${Math.round(buffer.sampleRate / 100) / 10} kHz`);
@@ -579,11 +606,12 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
   st.notesState = "found";
   fitRoll();
   renderNotes();
+  if (st.notes.length < st.all.length) await loadSound(); // one instrument, as last time
 }
 
 function saveSong() {
   if (!st.key) return;
-  store.set("song:" + st.key, { name: st.name, hash: st.hash, marks: st.marks, loop: st.loop, bpm: st.bpmMine ? st.metro.bpm : undefined, rate: st.rate, semis: st.semis, cents: st.cents });
+  store.set("song:" + st.key, { name: st.name, hash: st.hash, marks: st.marks, loop: st.loop, bpm: st.bpmMine ? st.metro.bpm : undefined, rate: st.rate, semis: st.semis, cents: st.cents, part: st.part ?? undefined });
 }
 
 // Notes as sound, each a soft piano-like tone (three harmonics, a quick
@@ -799,8 +827,8 @@ function readColors() {
     probe.style.color = `var(--${k})`;
     colors[k] = getComputedStyle(probe).color;
   }
-  // Text on a hand's colour: dark on a light colour, white on a dark one.
-  for (const k of ["left", "right"]) {
+  // Text on a note's colour: dark on a light colour, white on a dark one.
+  for (const k of ["left", "right", "accent"]) {
     const [r, g, b] = colors[k].match(/\d+/g).map(Number);
     colors[k + "-ink"] = 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#16181d" : "#ffffff";
   }
@@ -851,12 +879,15 @@ function layer(name, w, h, key, drawIt) {
 
 function setNotes(notes) {
   st.all = notes;
+  st.own = ownOf(notes);
   st.sounds = {};
   showHands();
 }
-// The notes shown: all of them, or one hand's.
+// The notes shown: all of them, or one instrument's, or one hand's.
 function showHands() {
-  st.notes = st.hands === "both" ? st.all : st.all.filter((n) => (n.hand ?? "R") === st.hands);
+  const part = partOf(st.own);
+  const mine = (n) => st.own !== "both" || part === "both" || !!n.guitar === (part === "tab");
+  st.notes = st.all.filter((n) => mine(n) && (st.hands === "both" || onGuitar(n) || (n.hand ?? "R") === st.hands));
   st.longest = st.notes.reduce((most, n) => Math.max(most, n.end - n.start), 0);
   notesVersion++;
 }
@@ -1096,6 +1127,9 @@ function fitRoll() {
 }
 
 const HAND = { L: "left", R: "right" };
+// Whether a note is shown as a guitar's; and its colour: its hand's, or blue.
+const onGuitar = (n) => partOf(st.own) === "tab" || (partOf(st.own) === "both" && !!n.guitar);
+const tone = (n) => (onGuitar(n) ? "accent" : HAND[n.hand ?? "R"]);
 
 // A key being played takes its hand's colour, the same as its notes; the hovered key is grey.
 // How long before a key is struck again it goes dark, in the song's time:
@@ -1149,10 +1183,10 @@ function drawRoll(now) {
     const pitch = n.pitch + shift;
     near.push(n);
     if (n.start > now) {
-      if (played.has(Math.round(pitch))) hits.set(Math.round(pitch), HAND[n.hand ?? "R"]);
+      if (played.has(Math.round(pitch))) hits.set(Math.round(pitch), tone(n));
       return void (n.start <= now + restrike() && again.add(Math.round(pitch)));
     }
-    if (now < n.end && n.end >= t0 && n.start <= t1 && pitch >= low - 0.5 && pitch <= high + 0.5) sounding.set(Math.round(pitch), HAND[n.hand ?? "R"]);
+    if (now < n.end && n.end >= t0 && n.start <= t1 && pitch >= low - 0.5 && pitch <= high + 0.5) sounding.set(Math.round(pitch), tone(n));
   });
   for (const k of again) sounding.delete(k);
   for (const [k, name] of sounding) if (played.has(k)) hits.set(k, name);
@@ -1165,7 +1199,7 @@ function drawRoll(now) {
     c.clip();
     for (const n of near)
       if (hits.has(Math.round(n.pitch + shift)) && now < n.end)
-        brighten(c, xAt(n.start), top(n.pitch + shift) + pad, Math.max(3, (n.end - n.start) * st.view.pps), nh, Math.min(4, nh / 2), HAND[n.hand ?? "R"]);
+        brighten(c, xAt(n.start), top(n.pitch + shift) + pad, Math.max(3, (n.end - n.start) * st.view.pps), nh, Math.min(4, nh / 2), tone(n));
     c.restore();
   }
   c.save();
@@ -1216,7 +1250,7 @@ function drawRollLayer(c, w, h, row, top, shift) {
     const nw = Math.max(3, (n.end - n.start) * st.view.pps);
     const y = top(pitch) + pad;
     const nh = Math.max(2, row - 2 * pad);
-    const name = HAND[n.hand ?? "R"];
+    const name = tone(n);
     c.fillStyle = colors[name];
     c.beginPath();
     c.roundRect(x, y, nw, nh, Math.min(4, nh / 2));
@@ -1359,11 +1393,11 @@ function drawFalling(now) {
   hits = new Map();
   for (const n of shown) {
     const k = Math.round(n.pitch + shift);
-    if (played.has(k) && n.start <= now + EARLY) hits.set(k, HAND[n.hand ?? "R"]);
+    if (played.has(k) && n.start <= now + EARLY) hits.set(k, tone(n));
   }
   for (const n of shown) {
     const k = Math.round(n.pitch + shift);
-    const name = HAND[n.hand ?? "R"];
+    const name = tone(n);
     if (n.start <= now && !again.has(k)) sounding.set(k, name);
     const r = box(k);
     const x = r.x + 1;
@@ -1671,7 +1705,7 @@ roll.addEventListener("pointermove", (e) => {
   const { key, onKeys, note: n, shift } = rollAt(e);
   hoverKey = onKeys ? key : null;
   if (onKeys) showTip(e, `${noteName(key)} — click to hear it`);
-  else showTip(e, n ? `${noteName(Math.round(n.pitch + shift))} · ${n.hand === "L" ? "left" : "right"} hand · ${fmt(n.start)}` : "");
+  else showTip(e, n ? `${noteName(Math.round(n.pitch + shift))} · ${onGuitar(n) ? "guitar" : n.hand === "L" ? "left hand" : "right hand"} · ${fmt(n.start)}` : "");
   draw();
 });
 roll.addEventListener("pointerleave", () => {
@@ -1754,8 +1788,8 @@ async function findNotes() {
     st.bars = data.score?.bars ?? [];
     if (!data.score) st.hands = "both";
     st.page = st.fit = null; // the notes heard change: their sheet is written again
-    // A score with a track per hand says which hand; otherwise it's a guess.
-    setNotes(data.score && st.score?.hands ? data.notes : assignHands(data.notes));
+    // A companion's notes have their hands already; the ones heard, a guess.
+    setNotes(data.score ? data.notes : assignHands(data.notes));
     st.notesState = data.complete ? "found" : "finding";
     if (st.source === "midi") data.score ? loadSound() : setSource("song"); // other notes, another sound
     // The tempo: as the score is played here, else as heard.
@@ -1797,7 +1831,7 @@ let rewriting = 0;
 // `bytes`: the companion's file, to open it as the song if the recording is taken away.
 function setScore(notes, name = "", bars = [], page = null, division = 480, bytes = null, fit = null) {
   if (notes && !notes.length) return;
-  st.score = notes && { name, notes, bars, page, division, bytes, fit, hands: knowsHands(notes) };
+  st.score = notes && { name, notes, bars, page, division, bytes, fit };
   st.placed = null;
   worker?.postMessage({ type: "score", notes, bars });
   if (notes && worker && st.notesState === "found") st.notesState = "finding"; // while it's placed
@@ -1817,9 +1851,9 @@ const loadSound = () => busy(st.source === "midi" || st.midi ? "Preparing the no
 async function makeSound() {
   const playing = st.playing;
   pause();
-  const made = st.source === "midi" || (st.midi && st.hands !== "both");
+  const made = st.source === "midi" || (st.midi && st.notes.length < st.all.length);
   // A placed score's notes keep `ring` in the score's own time: left out.
-  st.buffer = made ? (st.sounds[st.hands] ??= tones(st.midi ? st.notes : st.notes.map(({ pitch, start, end, amplitude }) => ({ pitch, start, end, amplitude })), st.duration)) : st.song;
+  st.buffer = made ? (st.sounds[`${st.hands}|${partOf(st.own)}`] ??= tones(st.midi ? st.notes : st.notes.map(({ pitch, start, end, amplitude }) => ({ pitch, start, end, amplitude })), st.duration)) : st.song;
   renderNotes();
   await loadIntoStretch();
   if (playing) play();
@@ -1828,7 +1862,7 @@ $("source").addEventListener("click", (e) => e.target.dataset.source && setSourc
 
 // One hand alone, or both: the other hand's notes aren't shown and, where
 // the notes are the sound, aren't heard.
-const hasHands = () => (st.midi || !!(st.score && st.placed)) && (page()?.piano ?? true); // not for a guitar's tablature
+const hasHands = () => (st.midi || !!(st.score && st.placed)) && partOf(st.own) !== "tab";
 function setHands(hands) {
   if (hands === st.hands || !hasHands()) return;
   st.hands = hands;
@@ -1836,6 +1870,22 @@ function setHands(hands) {
   if (st.midi || st.source === "midi") loadSound();
   else renderNotes();
 }
+
+// The instrument seen and, where the notes are the sound, heard.
+function setPart(part) {
+  st.part = part;
+  if (!hasHands()) st.hands = "both";
+  saveSong();
+  const before = st.notes.length;
+  showHands();
+  if ((st.midi || st.source === "midi") && (st.own === "both" || st.notes.length !== before)) loadSound();
+  else renderNotes();
+}
+const PARTS = { piano: "Piano", tab: "Guitar", both: "Both" }; // both: only where the song has both
+$("part").addEventListener("click", () => {
+  const html = Object.entries(PARTS).filter(([id]) => id !== "both" || st.own === "both").map(([id, label]) => `<button role="menuitemradio" data-part="${id}" aria-checked="${partOf(st.own) === id}">${$("part").querySelector({ piano: ".p", tab: ".g" }[id] ?? "none")?.outerHTML ?? '<i class="i"></i>'}<span>${label}</span><svg class="i tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>`);
+  openPop($("part"), html.join(""), (d) => (closePop(), setPart(d.part)), "small");
+});
 
 // A panel hidden or shown: "wave", "sheet" or "roll".
 function showPanel(id) {
@@ -1849,15 +1899,16 @@ $("view").addEventListener("click", (e) => {
 });
 
 // A MIDI file of the notes (120 BPM, 960 ticks a second), shifted with the
-// pitch: one track per hand, right then left, as a piano score has them.
+// pitch: one track per hand, right then left, as a piano score has them, and
+// one for a guitar.
 function midiBytes() {
   const shift = st.followPitch ? Math.round(semitones()) : 0;
   const text = (s) => [...new TextEncoder().encode(s)];
-  const track = (hand, name) => {
+  const track = (name, mine, channel = 0, program = 0) => {
     const ev = [];
     for (const n of st.all) {
       const k = n.pitch + shift;
-      if ((n.hand ?? "R") !== hand || k < 0 || k > 127) continue;
+      if (!mine(n) || k < 0 || k > 127) continue;
       const on = Math.round(n.start * 960);
       ev.push([on, 1, k, clamp(Math.round(127 * n.amplitude), 1, 127)], [Math.max(on + 1, Math.round(n.end * 960)), 0, k, 0]);
     }
@@ -1873,18 +1924,23 @@ function midiBytes() {
     tr.push(0xff, 0x03, title.length, ...title);
     vl(0);
     tr.push(0xff, 0x51, 3, 0x07, 0xa1, 0x20);
+    vl(0);
+    tr.push(0xc0 | channel, program);
     let last = 0;
     for (const [t, on, k, v] of ev) {
       vl(t - last);
       last = t;
-      tr.push(on ? 0x90 : 0x80, k, v);
+      tr.push((on ? 0x90 : 0x80) | channel, k, v);
     }
     vl(0);
     tr.push(0xff, 0x2f, 0);
     const L = tr.length;
     return [0x4d, 0x54, 0x72, 0x6b, L >>> 24, (L >>> 16) & 255, (L >>> 8) & 255, L & 255, ...tr];
   };
-  return Uint8Array.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 2, 1, 0xe0, ...track("R", "Right hand"), ...track("L", "Left hand")]);
+  const hand = (h) => (n) => !(st.own === "both" && n.guitar) && (n.hand ?? "R") === h;
+  const tracks = st.own === "tab" ? [] : [track("Right hand", hand("R")), track("Left hand", hand("L"))];
+  if (st.own !== "piano") tracks.push(track("Guitar", (n) => !!n.guitar, 1, 25));
+  return Uint8Array.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, tracks.length, 1, 0xe0, ...tracks.flat()]);
 }
 
 // Saves a file made here.
@@ -2013,6 +2069,7 @@ function aboutNotes() {
   // The score sits badly on the recording: another arrangement or song.
   if (st.score && st.placed?.heard < 0.6) return ["Poor match with the recording", `Only ${Math.round(st.placed.heard * 100)} % of the file's notes are in the recording.`, true];
   if (heard && !st.bpmFound && !st.bpmMine) return ["No sheet: no tempo found", "Try setting the tempo.", true];
+  if (paper() && !page()) return [partOf(paper().own) === "tab" ? "No tab: notes off the grid" : "No sheet: notes off the grid", "It is written only for notes on a grid of sixteenths.", true];
   const fit = st.score ? st.score.fit : st.fit;
   if (!page() && fit !== null) return ["No sheet: no steady beat", `Only ${Math.round(fit * 100)} % of the notes keep one.`, true];
   if (heard) return ["Notes heard in the recording", "Some may be wrong: a companion file has the exact ones."];
@@ -2038,6 +2095,9 @@ function renderNotes() {
     bar.append(document.createElement("i"));
     el.append(document.createElement("span"), bar);
   }
+  $("part").classList.toggle("hidden", !st.all.length);
+  $("part").dataset.now = partOf(st.own);
+  $("part").querySelector("span").textContent = PARTS[partOf(st.own)];
   // Song or MIDI: a choice once the song has both.
   $("source").classList.toggle("hidden", !(st.score && st.placed));
   for (const b of $("source").children) b.setAttribute("aria-pressed", String(b.dataset.source === st.source));
@@ -2062,7 +2122,7 @@ function renderNotes() {
   roll.classList.toggle("hidden", !st.roll);
   wave.classList.toggle("hidden", !st.wave);
   $("sheet").classList.toggle("hidden", !sheetOn());
-  if (sheetOn()) sheets.showSheet($("sheet"), page(), (tick) => seek((st.all.find((n) => n.tick >= tick) ?? st.all.at(-1)).start), colors, st.notation);
+  if (sheetOn()) sheets.showSheet($("sheet"), page(), (tick) => seek((st.all.find((n) => n.tick >= tick) ?? st.all.at(-1)).start), colors);
   else sheets?.hideSheet();
   draw();
 }
@@ -2137,7 +2197,8 @@ const pop = $("pop");
 let popAnchor = null;
 // `wide`: the same panel under its button, made wider for reading.
 function openPop(anchor, html, onPick, wide = false) {
-  pop.classList.toggle("wide", wide);
+  pop.classList.toggle("wide", wide === true);
+  pop.classList.toggle("small", wide === "small");
   popAnchor?.removeAttribute("aria-expanded");
   popAnchor = anchor;
   anchor.setAttribute("aria-expanded", "true");
@@ -2209,7 +2270,6 @@ function moreMenu(view = "main") {
         ).join("")}</div><hr><button data-act="keysReset">Back to the default keys</button>`
       : [
           `<h3>View</h3>`,
-          sheetOn() && page().tabs.length ? `<div class="line">Sheet <div>${[["both", "Both"], ["notes", "Notes"], ["tab", "Tab"]].map(([id, label]) => `<button data-notation="${id}" aria-pressed="${st.notation === id}">${label}</button>`).join("")}</div></div>` : "",
           st.roll ? `<div class="line">Roll <div><button data-roll="v" title="Keys on the left, time across" aria-pressed="${st.rollDir === "v"}">Sideways</button><button data-roll="h" title="Notes fall onto the keys" aria-pressed="${st.rollDir === "h"}">Falling</button></div></div>` : "",
           hasHands() ? `<div class="line">Hands <div>${[["both", "Both"], ["L", "Left"], ["R", "Right"]].map(([id, label]) => `<button data-hands="${id}" aria-pressed="${st.hands === id}">${label}</button>`).join("")}</div></div>` : "",
           // How many notes to find: only where they are heard, not read from a file.
@@ -2233,7 +2293,6 @@ function moreMenu(view = "main") {
     if (d.act === "keysReset") return (capturing = null), setKeys(defaultKeys()), render(), moreMenu("keys");
     if (d.roll) store.set("rollDir", (st.rollDir = d.roll)), renderNotes();
     if (d.hands) setHands(d.hands);
-    if (d.notation) store.set("notation", (st.notation = d.notation)), renderNotes();
     if (d.act === "midi") return closePop(), saveMidi();
     if (d.act === "xml") return closePop(), saveFile(`${(st.score?.name ?? st.name).replace(/\.[^.]+$/, "")}.musicxml`, new TextEncoder().encode(page().xml), "application/vnd.recordare.musicxml+xml");
     if (d.act === "clearLoop") (st.loop = { a: null, b: null, on: false }), retune();

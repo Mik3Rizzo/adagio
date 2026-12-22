@@ -6,4 +6,7 @@
 - Notes get a sheet only with at least 90 % of them on a sixteenth grid (`src/engrave.js`): a MIDI file's own ticks first; failing that, and for notes heard in a recording, the steady grid `fitGrid` finds near a tempo (the user's, then the one found). The sheet is display only.
 - `fitGrid` sets `tick` in sixteenths (`division` 4) and takes bar 1 at the first note, in 4/4; a fitted MIDI file's `bars` and `division` are the fit's, not the file's.
 - No sheet for want of a steady beat: `st.fit` (the song's) or `st.score.fit` (the companion's) holds the share that fits, told by `#badge`.
-- `st.notation` (both, notes, tab) sets the staff flags of `page.tabs` only, the staves the file writes both ways; `staveProfile` stays the default, so every other staff is drawn as its file says.
+- Instrument (`st.part`: piano, tab, both; kept per song; null: the file's own): any song can be seen for piano or guitar whatever its file says, `both` only when `ownOf(notes)` is (user ruling). It sets the sheet, roll, keys and MIDI sound, never the recording.
+- `viewOf(paper, part)`: the file's own staves when it has them, else the notes written by `engrave` for that part, with a fingering from `src/frets.js`. Strings are drawn in tablature only.
+- A note's `guitar` comes from the MIDI program (24 to 31), or for a score file from alphaTab's stringed tracks by channel (`mark`), whose program can be a piano's.
+- `alignScore` ends a note when its key is struck again by the same instrument only: piano and guitar share pitches.

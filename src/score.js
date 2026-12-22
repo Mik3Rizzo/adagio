@@ -7,7 +7,9 @@
 
 import { FRAME_HOP, frameTime, HOP, KEPT, KEYS, LOWEST, RATE } from "./notes.js";
 
-/** @typedef {{ start: number, end: number, ring: number, pitch: number, amplitude: number, track: number, tick: number, ticks: number }} ScoreNote times in seconds; `ring`: when its sound stops (the sustain pedal can hold it past `end`); `tick`, `ticks`: its start and length in the file's own ticks */
+/** @typedef {{ start: number, end: number, ring: number, pitch: number, amplitude: number, track: number, tick: number, ticks: number, channel: number, guitar: boolean }} ScoreNote times in seconds; `ring`: when its sound stops (the sustain pedal can hold it past `end`); `tick`, `ticks`: its start and length in the file's own ticks; `guitar`: played on one, by the file's own instruments */
+
+const GUITARS = [24, 25, 26, 27, 28, 29, 30, 31]; // General MIDI's programs
 
 /** Whether these bytes are a Standard MIDI File. @param {Uint8Array} bytes */
 export const isMidi = (bytes) => bytes.length > 14 && bytes[0] === 0x4d && bytes[1] === 0x54 && bytes[2] === 0x68 && bytes[3] === 0x64;
@@ -39,6 +41,7 @@ export function readMidi(bytes) {
   const meters = [{ tick: 0, bar: division * 4, beats: 4, unit: 4 }]; // ticks in a bar, from each tick on
   let last = 0; // the last tick of any track
   const raw = []; // notes in ticks
+  const programs = new Map(); // per channel, its instrument
   const pedals = new Map(); // per channel, the ticks the sustain pedal goes down and up at, in turn
   let at = 8 + view.getUint32(4);
   for (let track = 0; at + 8 <= bytes.length; track++) {
@@ -76,6 +79,7 @@ export function readMidi(bytes) {
         const channel = status & 0x0f;
         const a = bytes[p++];
         const b = kind === 0xc0 || kind === 0xd0 ? 0 : bytes[p++];
+        if (kind === 0xc0) programs.set(channel, a);
         if (kind === 0xb0 && a === 64) {
           const turns = pedals.get(channel) ?? pedals.set(channel, []).get(channel);
           if (b >= 64 !== (turns.length % 2 === 1)) turns.push(tick);
@@ -83,7 +87,7 @@ export function readMidi(bytes) {
         if (channel === 9 || (kind !== 0x90 && kind !== 0x80)) continue;
         const id = channel * 128 + a;
         if (kind === 0x90 && b > 0) {
-          const note = { tick, end: -1, pitch: a, velocity: b, track, channel };
+          const note = { tick, end: -1, pitch: a, velocity: b, track, channel, guitar: GUITARS.includes(programs.get(channel)) };
           raw.push(note);
           if (!open.has(id)) open.set(id, []);
           open.get(id).push(note);
@@ -132,7 +136,7 @@ export function readMidi(bytes) {
   }
   return {
     notes: notes
-      .map((n) => ({ start: timeOf(n.tick), end: timeOf(n.end), ring: timeOf(n.ring), pitch: n.pitch, amplitude: n.velocity / 127, track: n.track, tick: n.tick, ticks: n.end - n.tick }))
+      .map((n) => ({ start: timeOf(n.tick), end: timeOf(n.end), ring: timeOf(n.ring), pitch: n.pitch, amplitude: n.velocity / 127, track: n.track, tick: n.tick, ticks: n.end - n.tick, channel: n.channel, guitar: n.guitar }))
       .sort((a, b) => a.start - b.start || a.pitch - b.pitch),
     bars,
     division,
@@ -404,13 +408,14 @@ export function alignScore(score, note, onset, frames, bars = []) {
     }
   }
   placed.sort((x, y) => x.start - y.start || x.pitch - y.pitch);
-  // A note ends by the time its key is struck again.
+  // A note ends by the time its key is struck again (a guitar's, its own).
   const next = new Map();
   for (let i = placed.length - 1; i >= 0; i--) {
     const p = placed[i];
-    const later = next.get(p.pitch);
+    const key = p.guitar ? p.pitch + 128 : p.pitch;
+    const later = next.get(key);
     if (later !== undefined && p.end > later) p.end = Math.max(p.start + 0.03, later);
-    next.set(p.pitch, p.start);
+    next.set(key, p.start);
   }
   return { notes: placed, shift, heard: heardCount / score.length, fit, bars: bars.map((t) => timeAt(frameOf(t))).filter((t, i, all) => !i || t > all[i - 1]) };
 }
