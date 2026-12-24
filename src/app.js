@@ -815,25 +815,33 @@ function onMidi({ data }) {
 // The names of the keyboards heard, or why there are none.
 const keysState = () => (!midiAccess ? "" : [...midiAccess.inputs.values()].map((input) => input.name).join(", ") || "None connected");
 let keysName = store.get("keysName", ""); // the keyboard last heard: named in the menu while it is off too
+// A keyboard is gone, unplugged or turned off: no key's release will come from it any
+// more, and the context it kept awake may sleep.
+function keyboardGone() {
+  pedal = false;
+  for (const key of [...played.keys()]) letGo(key, true);
+  idleAudio();
+}
 async function listenKeys(on) {
   store.set("keysIn", (st.keysIn = on));
   if (!on) {
     for (const input of midiAccess?.inputs.values() ?? []) input.onmidimessage = null;
-    for (const key of [...played.keys()]) letGo(key, true);
-    return void (midiAccess = null);
+    midiAccess = null;
+    return keyboardGone();
   }
   try {
     midiAccess = await navigator.requestMIDIAccess();
   } catch {
     return void store.set("keysIn", (st.keysIn = false)); // refused
   }
-  const bind = () => {
+  const bind = (e) => {
+    if (e?.port.state === "disconnected") keyboardGone();
     for (const input of midiAccess?.inputs.values() ?? []) input.onmidimessage = onMidi;
     if (midiAccess?.inputs.size) store.set("keysName", (keysName = keysState()));
     if (midiAccess?.inputs.size) ensureAudio().then(loadGrand); // ready for the first key; nothing is fetched with no keyboard
   };
   bind();
-  midiAccess.onstatechange = bind; // a keyboard plugged in later
+  midiAccess.onstatechange = bind; // a keyboard plugged in later, or out
 }
 
 let colors = {};
