@@ -49,13 +49,16 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;box-sizing:borde
 input[type=range]::-moz-range-thumb{box-sizing:border-box;width:var(--t);height:var(--t);border-radius:50%;background:var(--panel);border:2px solid var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .num{font-variant-numeric:tabular-nums}
 .hidden{display:none!important}
+/* A first visit: only the splash, from the first paint until the demo is there. */
+.first body{visibility:hidden}.first #splash{visibility:visible;display:grid;position:fixed;inset:0;place-content:center;justify-items:center}
 @media(max-width:820px){:root{--gap:8px;--ctl:34px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <script>
-// Before the first paint: the theme chosen.
+// Before the first paint: the theme chosen, and only the splash on a first visit (app.js takes `first` away).
 try {
   document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("learnote:theme")) ?? "system";
+  localStorage.getItem("learnote:welcomed") || document.documentElement.classList.add("first");
 } catch {}
 </script>
 </head>
@@ -143,7 +146,7 @@ main:has(#roll.hidden) #wave{flex:1}
 /* The sheet music, a card like the roll, in the app's colours, above it; the notes playing take their hand's colour. */
 #sheet{flex:0 1 auto;height:170px;min-height:120px;padding-right:30px;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;position:relative;background:var(--roll);border-radius:14px;cursor:pointer}
 #busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.35);font-weight:600;max-width:80%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#busy i{flex:none;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
+#busy i,#splash i{flex:none;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #roll{flex:1;min-height:100px;display:block;width:100%;border-radius:14px;touch-action:none}
 #over{height:24px;display:block;width:100%;border-radius:8px;touch-action:none;cursor:grab}
@@ -443,6 +446,53 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 .pop .keys button{min-width:var(--ctl-s);padding:0 8px;justify-content:center;white-space:nowrap}
 </style>
 <div id="pop" class="pop hidden" role="menu"></div>
+
+<style>
+/* The splash of a first visit, over the demo while it loads; the tour follows. */
+#splash{width:100%;max-width:none;height:100%;max-height:none;margin:0;padding:24px;border:0;background:var(--bg);color:var(--ink);text-align:center}
+#splash[open]{display:grid;place-content:center;justify-items:center}
+#splash svg{width:104px;height:88px}
+#splash h1{margin:4px 0 0;font:italic 500 64px/1 "Libre Bodoni",Georgia,serif}
+#splash p{margin:14px 0 32px;color:var(--muted);font:italic 500 21px/1.3 "Libre Bodoni",Georgia,serif}
+/* The tour: a light veil over all but what a stop is about, which stays as it is (its path is drawn by tour.js); what is under it can still be used. */
+#veil{position:fixed;inset:0;z-index:15;width:100%;height:100%;pointer-events:none;fill:light-dark(rgba(20,23,28,.18),rgba(0,0,0,.4))}
+/* A drag, from a dot where it began to a dot where it is. */
+#trail{position:fixed;z-index:29;height:6px;margin-top:-3px;border-radius:3px;background:var(--accent);pointer-events:none}
+#trail::before,#trail::after{content:"";position:absolute;left:-10px;top:-7px;width:20px;height:20px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+#trail::after{left:auto;right:-10px}
+/* Around the control being pressed, in its shape, clear of its label. */
+#halo{position:fixed;z-index:30;pointer-events:none;opacity:0;outline:2px solid var(--accent);outline-offset:2px;box-shadow:0 0 0 8px color-mix(in srgb,var(--accent) 22%,transparent)}
+#tour{position:fixed;z-index:16;width:340px;max-width:calc(100vw - 16px);padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-panel);box-shadow:0 12px 32px rgba(0,0,0,.3)}
+/* By importance: what to do; Next; the step's help and Prev; where one is and the way out. */
+#tour h2{display:flex;gap:8px;margin:6px 0 0;font-size:20px;line-height:1.25}
+#tour h2 svg{flex:none;width:25px;height:25px;color:var(--accent);stroke-width:3}#tour:not(.did) h2 svg{display:none}
+#tour p{margin:4px 0 0;color:var(--muted);font-size:14px}#tour p:empty{display:none}
+#tour .top{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:var(--fs-s)}#tour small{font-size:inherit}
+#tour .top button{min-height:0;margin:-6px -8px;padding:6px 8px;color:inherit}#tour .top button:hover{color:var(--ink)}
+#tour kbd{display:inline-block;min-width:20px;padding:0 5px;border-radius:5px;background:var(--line);color:var(--ink);font:600 12px/18px system-ui,sans-serif;text-align:center}
+#tour .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+#tour .acts button{min-height:var(--ctl);padding:0 16px;font-weight:600;white-space:nowrap}
+#tour .acts .plain{margin:0 auto 0 -10px;padding:0 10px;color:var(--accent)}
+#tour .quiet{border:1px solid var(--muted)}
+#tour .main{background:var(--accent);color:var(--accent-ink)}#tour .main:hover{filter:brightness(1.08)}
+#tour [data-act=demo]{width:100%;margin-top:14px;background:color-mix(in srgb,var(--accent) 16%,transparent);font-weight:600}
+</style>
+<div id="halo" class="hidden" aria-hidden="true"></div>
+<svg id="veil" class="hidden" aria-hidden="true"><mask id="lit"><rect width="100%" height="100%" fill="#fff"/><path fill="#000"/></mask><rect width="100%" height="100%" mask="url(#lit)"/></svg>
+<div id="trail" class="hidden" aria-hidden="true"></div>
+<div id="tour" class="hidden" role="dialog" aria-label="The tour">
+  <div class="top"><small></small><button data-act="skip"></button></div>
+  <h2 aria-live="polite"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span></span></h2>
+  <p aria-live="polite"></p>
+  <button data-act="demo">Attach a demo keyboard</button>
+  <div class="acts"><button class="plain" data-act="show">Show me</button><button class="plain" data-act="connect">Connect mine</button><button class="quiet" data-act="back">Prev</button><button class="main" data-act="next">Next</button><button class="main" data-act="open">Open a song</button></div>
+</div>
+<dialog id="splash" aria-label="Adagio is loading">
+  <svg viewBox="2.4 5 24 20" aria-hidden="true"><path fill-rule="evenodd" d="M18.36 12.23A7.4 5.6-22 1 0 4.64 17.77 7.4 5.6-22 1 0 18.36 12.23ZM15.76 11.68A5.4 2.5-38 1 0 7.24 18.32 5.4 2.5-38 1 0 15.76 11.68Z" fill="currentColor"/><path d="M17.4 13.9V19.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="22.6" cy="13.6" r="1.9" fill="var(--accent)"/><circle cx="22.6" cy="19.8" r="1.9" fill="var(--accent)"/></svg>
+  <h1>adagio</h1>
+  <p>Slow it down. Loop it. Learn it.</p>
+  <i></i>
+</dialog>
 
 <script type="module" src="src/app.js"></script>
 </body>

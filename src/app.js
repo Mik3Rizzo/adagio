@@ -8,6 +8,7 @@ import { isBlackKey, minFramesFor, RATE } from "./notes.js";
 import { assignHands } from "./hands.js";
 import { handsFromTracks, isMidi, readMidi } from "./score.js";
 import { engrave, fitGrid } from "./engrave.js";
+import { makeTour } from "./tour.js";
 
 const VERSION = "0.1.0"; // the release: its notes are changelog/<version>.json
 const $ = (id) => document.getElementById(id);
@@ -185,7 +186,7 @@ const st = {
   sheet: store.get("sheet", true), // a score file's sheet music is shown, by the roll
   part: null, // the instrument shown and heard: piano | tab (a guitar) | both; null: the song's own
   own: "piano", // the instruments its notes are for, as its file says: piano | tab | both
-  keysIn: store.get("keysIn", true), // a MIDI keyboard is listened to: on until turned off or refused
+  keysIn: store.get("keysIn", false), // a MIDI keyboard is listened to: once asked for, as the browser may ask the user too
   wave: store.get("wave", true), // the waveform is shown (the whole-song strip always is)
   page: null, // a song made from a score file: the score read (sheet.js); a recording's is in `score`
   followPitch: store.get("followPitch", true),
@@ -394,7 +395,7 @@ async function openMenu() {
     if (d.drop === "companion") return dropCompanion();
     if (d.act === "file") return pick();
     if (d.act === "forget") return forget();
-    if (d.act === "demo") return openDemo();
+    if (d.act === "demo") return tour.leave(), openDemo();
     openRecent(songs[+d.recent]);
   });
 }
@@ -473,7 +474,7 @@ async function steady(notes, tempos) {
 const isCompanion = async (file) => SHEET.test(file.name) || isMidi(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
 // A file opened is the song, whatever its kind. `beside`: the companion file
 // to open with it, when it is a recording.
-const openFile = (file, beside = null) => file && busy(`Opening ${file.name}\u2026`, () => readFile(file, beside));
+const openFile = (file, beside = null) => file && (tour.leave(), busy(`Opening ${file.name}\u2026`, () => readFile(file, beside)));
 // Files dropped together: a recording and its companion go together.
 async function openFiles(files) {
   if (files.length < 2) return openFile(files[0]);
@@ -637,7 +638,7 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
 }
 
 function saveSong() {
-  if (!st.key) return;
+  if (!st.key || before) return; // the tour's changes aren't the user's
   store.set("song:" + st.key, { name: st.name, hash: st.hash, marks: st.marks, loop: st.loop, bpm: st.bpmMine ? st.metro.bpm : undefined, rate: st.rate, semis: st.semis, cents: st.cents, part: st.part ?? undefined });
 }
 
@@ -681,7 +682,7 @@ function tones(notes, seconds) {
 
 // Pachelbel's Canon in D, so the player opens ready to try: a piano
 // recording (downloaded, not kept here) with its score, and a guitar score
-// with its tablature. The recording: Lee Galloway, CC BY-SA 3.0.
+// with its tablature. The recording: Lee Galloway, CC BY-SA 3.0. Says whether it opened.
 const DEMO = "https://upload.wikimedia.org/wikipedia/commons/6/62/Pachelbel%27s_Canon.ogg"; // its recording
 const openDemo = () =>
   busy("Loading\u2026", async () => {
@@ -693,9 +694,9 @@ const openDemo = () =>
     };
     // Without its recording (offline, or a slow line) the score plays alone.
     const [page, song] = await Promise.all([get("demo/canon.musicxml", 60000), get(DEMO, 20000)].map((p) => p.catch((error) => console.warn(error))));
-    if (mine !== opens) return;
-    if (!page) return unread("Canon in D");
-    if (!(song && (await readFile(song, page, false)))) await readFile(page, null, false);
+    if (mine !== opens) return false;
+    if (!page) return unread("Canon in D"), false;
+    return (song && (await readFile(song, page, false))) || readFile(page, null, false);
   });
 
 /* ---------- The view: waveform, piano roll, overview ---------- */
@@ -792,6 +793,7 @@ function strike(key, velocity) {
     voice = { source, gain };
   }
   played.set(key, voice);
+  tour.refresh({ keyed: true });
   draw();
 }
 function letGo(key, now = false) {
@@ -845,6 +847,7 @@ async function listenKeys(on) {
     for (const input of midiAccess?.inputs.values() ?? []) input.onmidimessage = onMidi;
     if (midiAccess?.inputs.size) store.set("keysName", (keysName = keysState()));
     if (midiAccess?.inputs.size) ensureAudio().then(loadGrand); // ready for the first key; nothing is fetched with no keyboard
+    tour.refresh();
   };
   bind();
   midiAccess.onstatechange = bind; // a keyboard plugged in later, or out
@@ -977,12 +980,11 @@ function zoom(factor, atX = viewWidth() / 2) {
 }
 
 const fitSong = () => setView(0, minPps());
-function fitLoop() {
-  if (!loopReady()) return;
-  const len = st.loop.b - st.loop.a;
-  const pps = viewWidth() / (len * 1.1);
-  setView(st.loop.a - len * 0.05, pps);
+function fitTo(a, b) {
+  const len = b - a;
+  setView(a - len * 0.05, viewWidth() / (len * 1.1));
 }
+const fitLoop = () => loopReady() && fitTo(st.loop.a, st.loop.b);
 
 function keepInView(t, jump = false) {
   const w = viewWidth();
@@ -1600,6 +1602,7 @@ function tick() {
   if (dirty || head !== paintedHead) {
     dirty = false;
     paintedHead = head;
+    if (ghost) playGhost(now);
     drawWave(now);
     drawRoll(now);
     if (sheetOn()) sheets.moveCursor(noteAt(now)?.tick ?? null, st.hands);
@@ -1776,6 +1779,7 @@ async function playKey(key) {
     o.start(now);
     o.stop(now + 0.95);
   }
+  tour.refresh({ keyed: true });
   idleAudio();
 }
 
@@ -1836,6 +1840,7 @@ async function findNotes() {
     fitRoll();
     renderNotes();
     draw();
+    tour.refresh();
   };
   mine.onerror = (e) => {
     st.notesState = "error";
@@ -1918,6 +1923,7 @@ function setPart(part) {
   showHands();
   if ((st.midi || st.source === "midi") && (st.own === "both" || st.notes.length !== before)) loadSound();
   else renderNotes();
+  tour.refresh();
 }
 const PARTS = { piano: "Piano", tab: "Guitar", both: "Both" }; // both: only where the song has both
 $("part").addEventListener("click", () => {
@@ -2095,6 +2101,7 @@ function flashBpm(first) {
 function renderPlay() {
   $("playIcon").innerHTML = st.playing ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
   $("play").title = (st.playing ? "Pause" : "Play") + hint("play");
+  tour.refresh();
   draw();
 }
 
@@ -2222,6 +2229,7 @@ function render() {
   $("mute").title = st.muted ? "The song is muted (the metronome isn't): turn it on" : "Mute the song (the metronome stays)";
   if (st.notesState !== "idle") fitRoll();
   draw();
+  tour.refresh();
 }
 
 /* ---------- The ⋯ menu ---------- */
@@ -2316,13 +2324,14 @@ function moreMenu(view = "main") {
           st.notes.length ? `<button data-act="midi">Notes, as MIDI</button>` : "",
           page()?.xml ? `<button data-act="xml">Sheet, as MusicXML</button>` : "",
           `<hr><div class="line">Theme <div>${["system", "light", "dark"].map((id) => `<button data-look="${id}" aria-pressed="${(document.documentElement.dataset.theme ?? "system") === id}">${id[0].toUpperCase() + id.slice(1)}</button>`).join("")}</div></div>`,
-          `<hr><button data-act="keys">Keyboard shortcuts</button>`,
+          `<hr><button data-act="tour">Take the tour</button><button data-act="keys">Keyboard shortcuts</button>`,
           `<hr><button data-act="about">About<span class="ver">v${VERSION}</span></button>`,
         ].join("");
   openPop($("brand"), html, (d) => {
     if (d.back !== undefined) return (capturing = null), moreMenu();
     if (d.act === "keys") return moreMenu("keys");
     if (d.act === "about") return showAbout();
+    if (d.act === "tour") return closePop(), tour.begin(openDemo());
     if (d.act === "keysIn") return listenKeys(!st.keysIn).then(() => moreMenu());
     if (d.bind) return (capturing = capturing === d.bind ? null : d.bind), moreMenu("keys");
     if (d.act === "keysReset") return (capturing = null), setKeys(defaultKeys()), render(), moreMenu("keys");
@@ -2345,6 +2354,81 @@ function moreMenu(view = "main") {
       if (worker) worker.postMessage({ type: "options", options: levelOptions() });
     };
 }
+
+/* ---------- The tour ---------- */
+
+// What tour.js asks of the player. Each stop sets the whole scene, so that going back
+// is the same as going on; the demo is put back as it was at the end.
+let before = null; // during the tour: how the demo was before it
+let ghost = false; // the tour's demo keyboard is attached: it plays the right hand by itself, without a sound
+const keyboard = () => (midiAccess?.inputs.size ? keysState() : "");
+function setGhost(on) {
+  if (ghost) played.clear();
+  ghost = on;
+}
+function playGhost(now) {
+  if (keyboard()) return setGhost(false); // the user's turn
+  played.clear();
+  if (st.playing) findNote(now, now, (n) => void (n.hand !== "L" && played.set(Math.round(n.pitch + (st.followPitch ? semitones() : 0)), null)));
+}
+// The passage the tour loops: the first two bars, or where they are in the recording
+// while its notes, and so its bars, aren't found yet.
+const passage = () => (st.bars.length > 2 ? { a: st.bars[0], b: st.bars[2] } : { a: 0.3, b: 8.9 });
+// `loop`: the passage is looped; `near`: only shown close. `start`: from its start, or the
+// song's. `still`: from the start, not playing. `rest`: all as it was, and not playing.
+function scene({ rate = 1, loop = false, near = false, start = false, still = false, rest = false }) {
+  if (still || rest) pause();
+  closePop();
+  sheet = null; // the dock's open panel
+  setGhost(false);
+  const { a, b } = passage();
+  st.rate = rest ? before.rate : rate;
+  st.loop = rest ? before.loop : loop ? { a, b, on: true } : { a: null, b: null, on: false };
+  retune();
+  const part = rest ? before.part : "piano";
+  if (part !== st.part) setPart(part);
+  loop || near ? fitTo(a, b) : fitSong();
+  if (start || still || rest) seek(looping() ? st.loop.a : 0);
+  if (!still && !rest && !st.playing && audible()) play();
+}
+// A drag along the waveform as the tour shows it: from `a` to `b`, the passage or, when the
+// view has moved on, what is in it; where a time is (`at`), the loop marked up to it,
+// then done as when the mouse lets go.
+function dragging() {
+  const w = viewWidth();
+  const seen = ({ a, b }) => xAt(a) >= 0 && xAt(b) <= w;
+  const { a, b } = seen(passage()) ? passage() : { a: tAt(w * 0.15), b: tAt(w * 0.7) };
+  const box = wave.getBoundingClientRect();
+  return {
+    a,
+    b,
+    at: (t) => [box.left + xAt(t), box.top + box.height * 0.6],
+    mark: (t) => ((st.loop = { a, b: t, on: true }), render()),
+    done: () => (retune(), loopReady() && seek(a)),
+  };
+}
+// A page makes no sound before the user's first click or key.
+const audible = () => navigator.userActivation?.hasBeenActive ?? true;
+const tour = makeTour({
+  state: () => ({ finding: st.notesState === "loading" || st.notesState === "finding", playing: st.playing, rate: st.rate, looping: looping(), part: st.part, midi: !!navigator.requestMIDIAccess, keyboard: keyboard(), demo: ghost }),
+  scene,
+  dragging,
+  key: (id) => keymap[id] && keyLabel(keymap[id]),
+  enter: () => (before = { rate: st.rate, loop: st.loop, part: st.part }),
+  leave() {
+    scene({ rest: true });
+    before = null;
+    saveSong();
+  },
+  demo() {
+    setGhost(true);
+    if (!st.playing) togglePlay();
+  },
+  // Whether the browser let it.
+  connect: () => listenKeys(true).then(() => st.keysIn),
+  pick: () => pick(),
+  welcomed: () => store.set("welcomed", true),
+});
 
 /* ---------- Controls ---------- */
 
@@ -2461,7 +2545,8 @@ const CHIPS = [
 ];
 let sheet = null; // the segment whose panel is open
 for (const [seg, chip] of [...CHIPS, ["playerSeg", "loopChip"]]) on(chip, () => ((sheet = sheet === seg ? null : seg), render()));
-addEventListener("pointerdown", (e) => sheet && !(sheet === "playerSeg" ? e.target.closest(".pside.end, #loopChip") : $(sheet).contains(e.target)) && !e.target.closest(".typing") && ((sheet = null), render()));
+// Closed by a press elsewhere, but not on the tour's card: it would move from under the press.
+addEventListener("pointerdown", (e) => sheet && !(sheet === "playerSeg" ? e.target.closest(".pside.end, #loopChip") : $(sheet).contains(e.target)) && !e.target.closest(".typing, #tour") && ((sheet = null), render()));
 addEventListener("keydown", (e) => e.key === "Escape" && sheet && !e.target.closest(".typing") && ((sheet = null), render()));
 function setBeats(b) {
   st.metro.beats = b;
@@ -2621,11 +2706,14 @@ $("meters").innerHTML = METERS.map((b) => `<button data-beats="${b}">${meterName
 readColors();
 render();
 renderPlay();
-// The last song opened, else the demo.
+// The last song opened, else the demo, with the splash and the tour on a first visit.
 busy("Loading\u2026", async () => {
   const [last] = await recentSongs();
+  if (last) store.set("welcomed", true);
+  if (last || store.get("welcomed", false)) document.documentElement.classList.remove("first");
   if (opens || (last && (await openRecent(last)))) return;
-  await openDemo();
+  if (last || store.get("welcomed", false)) return openDemo();
+  await tour.begin(openDemo(), true);
 });
 
 // A PWA's offline cache.
