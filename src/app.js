@@ -523,7 +523,7 @@ async function readFile(file, beside, keep = true) {
   } catch (error) {
     console.warn(error);
     if (late()) return true;
-    unread(file.name);
+    if (keep || !beside) unread(file.name); // the demo's score plays in place of its recording
     return false;
   }
 }
@@ -682,9 +682,10 @@ function tones(notes, seconds) {
 
 // Pachelbel's Canon in D, so the player opens ready to try: a piano
 // recording (downloaded, not kept here) with its score, and a guitar score
-// with its tablature. The recording: Lee Galloway, CC BY-SA 3.0. Says whether it opened.
+// with its tablature. The recording: Lee Galloway, CC BY-SA 3.0. `wait`:
+// how long for the recording, in ms. Says whether it opened.
 const DEMO = "https://upload.wikimedia.org/wikipedia/commons/6/62/Pachelbel%27s_Canon.ogg"; // its recording
-const openDemo = () =>
+const openDemo = (wait = 20000) =>
   busy("Loading\u2026", async () => {
     const mine = ++opens;
     const get = async (url, wait) => {
@@ -693,7 +694,7 @@ const openDemo = () =>
       return new File([await answer.blob()], `Canon in D${url.slice(url.lastIndexOf("."))}`);
     };
     // Without its recording (offline, or a slow line) the score plays alone.
-    const [page, song] = await Promise.all([get("demo/canon.musicxml", 60000), get(DEMO, 20000)].map((p) => p.catch((error) => console.warn(error))));
+    const [page, song] = await Promise.all([get("demo/canon.musicxml", 60000), get(DEMO, wait)].map((p) => p.catch((error) => console.warn(error))));
     if (mine !== opens) return false;
     if (!page) return unread("Canon in D"), false;
     return (song && (await readFile(song, page, false))) || readFile(page, null, false);
@@ -2713,7 +2714,7 @@ busy("Loading\u2026", async () => {
   if (last || store.get("welcomed", false)) document.documentElement.classList.remove("first");
   if (opens || (last && (await openRecent(last)))) return;
   if (last || store.get("welcomed", false)) return openDemo();
-  await tour.begin(openDemo(), true);
+  await tour.begin(openDemo(5000), true); // a splash is brief
 });
 
 // A PWA's offline cache.
