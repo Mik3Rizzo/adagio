@@ -52,6 +52,12 @@ input[type=range]::-moz-range-thumb{box-sizing:border-box;width:var(--t);height:
 @media(max-width:820px){:root{--gap:8px;--ctl:34px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script>
+// Before the first paint: the theme chosen.
+try {
+  document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("learnote:theme")) ?? "system";
+} catch {}
+</script>
 </head>
 <body>
 

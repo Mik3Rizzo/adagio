@@ -855,6 +855,7 @@ function readColors() {
     const [r, g, b] = colors[k].match(/\d+/g).map(Number);
     colors[k + "-ink"] = 0.299 * r + 0.587 * g + 0.114 * b > 120 ? "#16181d" : "#ffffff";
   }
+  for (const meta of document.querySelectorAll("meta[name=theme-color]")) meta.content = colors.bg;
   themeVersion++;
 }
 
@@ -2304,6 +2305,7 @@ function moreMenu(view = "main") {
           `<h3>Save</h3>`,
           st.notes.length ? `<button data-act="midi">Notes, as MIDI</button>` : "",
           page()?.xml ? `<button data-act="xml">Sheet, as MusicXML</button>` : "",
+          `<hr><div class="line">Theme <div>${["system", "light", "dark"].map((id) => `<button data-look="${id}" aria-pressed="${(document.documentElement.dataset.theme ?? "system") === id}">${id[0].toUpperCase() + id.slice(1)}</button>`).join("")}</div></div>`,
           `<hr><button data-act="keys">Keyboard shortcuts</button>`,
           `<hr><button data-act="about">About<span class="ver">v${VERSION}</span></button>`,
         ].join("");
@@ -2316,6 +2318,7 @@ function moreMenu(view = "main") {
     if (d.act === "keysReset") return (capturing = null), setKeys(defaultKeys()), render(), moreMenu("keys");
     if (d.roll) store.set("rollDir", (st.rollDir = d.roll)), renderNotes();
     if (d.hands) setHands(d.hands);
+    if (d.look) store.set("theme", (document.documentElement.dataset.theme = d.look)); // read again in index.html's head
     if (d.act === "midi") return closePop(), saveMidi();
     if (d.act === "xml") return closePop(), saveFile(`${(st.score?.name ?? st.name).replace(/\.[^.]+$/, "")}.musicxml`, new TextEncoder().encode(page().xml), "application/vnd.recordare.musicxml+xml");
     if (d.act === "clearLoop") (st.loop = { a: null, b: null, on: false }), retune();
@@ -2602,7 +2605,7 @@ addEventListener("drop", (e) => {
 
 new ResizeObserver(() => setView(st.view.start, st.view.pps)).observe(wave);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => (readColors(), renderNotes()));
-new MutationObserver(() => (readColors(), draw())).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+new MutationObserver(() => (readColors(), renderNotes())).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
 /* ---------- Start ---------- */
 
