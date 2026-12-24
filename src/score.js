@@ -5,7 +5,7 @@
 // warping, score against grid, about ten steps a second), then each chord
 // is moved to where the model heard its keys struck. Pure.
 
-import { FRAME_HOP, frameTime, HOP, KEPT, KEYS, LOWEST, RATE } from "./notes.js";
+import { FRAME_HOP, frameTime, HOP, KEPT, KEYS, LOWEST, RATE, tempoOf } from "./notes.js";
 
 /** @typedef {{ start: number, end: number, ring: number, pitch: number, amplitude: number, track: number, tick: number, ticks: number, channel: number, guitar: boolean }} ScoreNote times in seconds; `ring`: when its sound stops (the sustain pedal can hold it past `end`); `tick`, `ticks`: its start and length in the file's own ticks; `guitar`: played on one, by the file's own instruments */
 
@@ -144,6 +144,28 @@ export function readMidi(bytes) {
     meters: meters.filter((m, i) => meters[i + 1]?.tick !== m.tick),
     bpm: 6e7 / (tempos.findLast((t) => t.tick === 0) ?? tempos[0]).us,
   };
+}
+
+/**
+ * Whether a MIDI file was played in with no tempo set: it says 120, as every
+ * such file does, and most notes start off its beats' twelfths (sixteenths
+ * and triplets). Its ticks then count no beat.
+ */
+export function untimed(notes, division, bpm) {
+  const twelfth = division / 12;
+  const off = notes.filter((n) => Math.abs(n.tick / twelfth - Math.round(n.tick / twelfth)) * twelfth > 1);
+  return bpm === 120 && off.length > notes.length / 2;
+}
+
+/** The tempo the notes are played at, found as in a recording (0: none). @param {ScoreNote[]} notes */
+export function tempoPlayed(notes) {
+  const frames = Math.ceil(frameAt(notes.at(-1).start)) + 1;
+  const onset = new Float32Array(frames * KEYS);
+  for (const n of notes) {
+    const k = n.pitch - LOWEST;
+    if (k >= 0 && k < KEYS) onset[Math.floor(frameAt(n.start)) * KEYS + k] = 1;
+  }
+  return tempoOf(onset, frames);
 }
 
 /**

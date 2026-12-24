@@ -6,7 +6,7 @@
 const STRETCH = "https://cdn.jsdelivr.net/npm/signalsmith-stretch@1.3.2/SignalsmithStretch.mjs";
 import { isBlackKey, minFramesFor, RATE } from "./notes.js";
 import { assignHands } from "./hands.js";
-import { handsFromTracks, isMidi, readMidi } from "./score.js";
+import { handsFromTracks, isMidi, readMidi, tempoPlayed, untimed } from "./score.js";
 import { engrave, fitGrid } from "./engrave.js";
 import { makeTour } from "./tour.js";
 
@@ -443,6 +443,10 @@ async function companion(raw, name) {
   if (read) return { notes, bars, page: { source: { notes, division, meters, bpm }, own: ownOf(notes), views: {}, file: read }, division, bpm, fit: null };
   // A MIDI file on the grid is written out as a score, to show as one; one
   // played in, when it keeps a steady beat all the same.
+  if (untimed(notes, division, bpm)) {
+    const played = heardTempo(tempoPlayed(notes));
+    return { notes, bars: [], division: 0, bpm: played, ...(await steady(notes, [played, bpm])) };
+  }
   const page = await pageOf(notes, division, meters, bpm);
   return page ? { notes, bars, page, division, bpm, fit: null } : { notes, bars, division, bpm, ...(await steady(notes, [bpm])) };
 }
@@ -465,7 +469,7 @@ async function steady(notes, tempos) {
   let fit = null;
   for (const bpm of tempos) {
     const found = fitGrid(notes, bpm);
-    if (found?.bars) return { page: await pageOf(notes, found.division, [{ tick: 0, beats: 4, unit: 4 }], found.bpm), bars: found.bars, division: found.division, fit: null };
+    if (found?.bars) return { page: await pageOf(notes, found.division, [{ tick: 0, beats: 4, unit: 4 }], found.bpm), bars: found.bars, division: found.division, bpm: found.bpm, fit: null };
     if (found) fit = Math.max(fit ?? 0, found.share);
   }
   return { page: null, fit };
@@ -2070,6 +2074,7 @@ function heardTempo(v) {
 // The tempo a placed score is played at in the recording: its notes' ticks
 // against where they were put (the median over stretches of 32 notes).
 function placedTempo() {
+  if (!st.score.division) return 0; // its ticks count no beat
   const rates = [];
   for (let i = 0; i + 32 < st.all.length; i += 8) {
     const ticks = st.all[i + 32].tick - st.all[i].tick;
