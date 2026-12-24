@@ -379,13 +379,19 @@ function forget() {
     heard.result.close();
   };
 }
-// The song button's menu: a file, the recent songs, the demo.
+// The song button's menu: the song's two files, each with its way out (one file alone is
+// the song, and stays), then a file to open, the recent songs, the demo.
 async function openMenu() {
   const songs = await recentSongs();
+  const { score, name } = st;
+  const row = (file, drop, title) => `<div class="line"><span title="${text(file)}">${text(file)}</span>${drop ? `<button data-drop="${drop}" title="${title}">Remove</button>` : ""}</div>`;
+  const files = score ? `<h3>This song</h3>${row(name, score.bytes && "song", "The companion file stays, as the song")}${row(score.name, "companion", "The recording stays")}<hr>` : "";
   const recent = songs.length ? `<h3>Recent</h3>${songs.map((s, i) => `<button data-recent="${i}">${text(s.name)}</button>`).join("")}` : "";
-  const html = `<button data-act="file">Open a file\u2026</button>${recent}<hr><button data-act="demo">Demo: Canon in D</button>${songs.length ? `<hr><button data-act="forget">Forget the recent songs</button>` : ""}`;
+  const html = `${files}<button data-act="file">Open a file\u2026</button>${recent}<hr><button data-act="demo">Demo: Canon in D</button>${songs.length ? `<hr><button data-act="forget">Forget the recent songs</button>` : ""}`;
   openPop($("open"), html, (d) => {
     closePop();
+    if (d.drop === "song") return openFile(new File([score.bytes], score.name));
+    if (d.drop === "companion") return dropCompanion();
     if (d.act === "file") return pick();
     if (d.act === "forget") return forget();
     if (d.act === "demo") return openDemo();
@@ -550,7 +556,7 @@ async function busy(text, work) {
   }
 }
 
-// A file's name without its extension, and its kind for the badge beside it.
+// A file's name without its extension, and its kind, shown beside it.
 function kindOf(name) {
   const dot = /\.([a-z0-9]+)$/i.exec(name);
   if (!dot) return [name, ""];
@@ -2137,12 +2143,7 @@ function renderNotes() {
   // The song's MIDI file, or the way to add one to a recording.
   const recording = !!st.buffer && !st.midi;
   $("addMidi").classList.toggle("hidden", !recording || !!st.score);
-  // Both files as chips, each with its way out; one file alone is the song, and stays.
-  $("midi").classList.toggle("hidden", !st.score);
-  $("chipPlus").classList.toggle("hidden", !st.score);
-  $("dropSong").classList.toggle("hidden", !st.score?.bytes);
   $("midiKind").textContent = st.score ? kindOf(st.score.name)[1] || "Companion" : "";
-  $("midi").title = st.score ? `Companion file: ${st.score.name}` : "";
   showProgress();
   for (const eye of document.querySelectorAll(".eye")) {
     const { show } = eye.dataset;
@@ -2240,7 +2241,8 @@ function openPop(anchor, html, onPick, wide = false) {
   // Below its button, or above it when there's no room (the control panel).
   const below = r.bottom + 6 + pop.offsetHeight <= innerHeight - 8;
   pop.style.top = `${below ? r.bottom + 6 : Math.max(8, r.top - 6 - pop.offsetHeight)}px`;
-  pop.style.left = `${clamp(r.right - pop.offsetWidth, 8, innerWidth - pop.offsetWidth - 8)}px`;
+  // Under its end, where its arrow is; a wide button's, under its start.
+  pop.style.left = `${clamp(r.width > pop.offsetWidth ? r.left : r.right - pop.offsetWidth, 8, innerWidth - pop.offsetWidth - 8)}px`;
   pop.onclick = (e) => {
     const item = e.target.closest("button");
     if (item) onPick(item.dataset, item);
@@ -2418,23 +2420,19 @@ function pick(accept = SONGS, use = openFile) {
   $("file").click();
 }
 on("open", () => openMenu());
-// The song's tag and the empty part of its box open a song too.
-document.querySelector(".songbox").addEventListener("click", (e) => !e.target.closest("button, #midi") && $("open").click());
+// The rest of the song's box opens a song too.
+document.querySelector(".songbox").addEventListener("click", (e) => !e.target.closest("button") && $("open").click());
 let picked = openFile; // what the file picked is for
-on("dropSong", () => {
-  const { name, bytes } = st.score ?? {};
-  if (bytes) openFile(new File([bytes], name));
-});
+function dropCompanion() {
+  if (st.hash) kept.del("midis", st.hash);
+  setScore(null);
+}
 // A song that is a companion file alone gets its recording: the file stays, as the recording's companion.
 on("addSong", () => {
   const { name, bytes } = st.alone;
   pick(AUDIO, (file) => openFile(file, new File([bytes], name)));
 });
 on("addMidi", () => pick(".mid,.midi,.musicxml,.mxl,.xml,.gp,.gp3,.gp4,.gp5,.gpx", (file) => busy(`Opening ${file.name}\u2026`, async () => addCompanion(file.name, new Uint8Array(await file.arrayBuffer())))));
-on("dropMidi", () => {
-  if (st.hash) kept.del("midis", st.hash);
-  setScore(null);
-});
 $("file").addEventListener("change", (e) => e.target.files[0] && picked(e.target.files[0]));
 on("play", togglePlay);
 on("toStart", () => seek(looping() ? st.loop.a : 0));

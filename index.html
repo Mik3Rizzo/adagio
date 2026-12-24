@@ -70,26 +70,18 @@ header{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,540px
 #brand[aria-expanded=true] .chev{transform:rotate(180deg)}
 #brand>svg:first-child{width:26px;height:26px;flex:none}
 .song{flex:0 1 auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
-.kind{flex:none;padding:2px 6px;border-radius:5px;background:var(--line);color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.06em}
-.kind{display:inline-flex;align-items:center;gap:2px}
-#songChip:has(#fkind:empty){display:none}
-.kind button{min-width:0;min-height:0;width:16px;height:16px;margin-right:-3px;padding:0;display:grid;place-items:center;border-radius:50%;color:inherit}
-.kind button:hover{background:var(--muted);color:var(--panel)}
-.kind .i{width:11px;height:11px;stroke-width:3}
-#chipPlus{color:var(--muted);font-size:var(--fs-s);font-weight:600}
 .hright{flex:1 0 auto;display:flex;align-items:center;justify-content:flex-end;gap:8px}
-/* The song's box: its name (a click opens another), its companion file or the way to add one, and Open. */
-.songbox{flex:0 1 540px;min-width:0;height:44px;display:flex;align-items:center;gap:6px;padding:0 6px;background:var(--dock);border-radius:12px;cursor:pointer}
-#open{flex:0 1 auto;min-width:0;height:34px;display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:8px;text-align:left}
-#open .i{color:var(--muted)}
-/* The song's name and its tag light up as one: a click on either opens another song. */
-.file{flex:0 1 auto;min-width:0;display:flex;align-items:center;padding-right:8px;border-radius:8px}
-.file:hover{background:var(--strip)}
-.file #open:hover{background:none}
-/* Adding the other file: a chip like the ones of the files open, dashed while empty. */
-#addMidi,#addSong{flex:none;min-width:0;min-height:0;height:auto;display:inline-flex;align-items:center;gap:2px;padding:1px 6px 1px 4px;border:1px dashed var(--muted);border-radius:5px;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+/* The song's box: its name and, quieter, the kinds of its files, one menu for them and to open another song; then the way to add the other file. */
+.songbox{flex:0 1 540px;min-width:0;height:44px;display:flex;align-items:center;gap:9px;padding:0 5px;background:var(--dock);border-radius:12px;cursor:pointer}
+.songbox button{min-width:0;min-height:0;height:34px;display:flex;align-items:center;border-radius:8px}
+.songbox button:hover{background:var(--strip)}
+.songbox .i{flex:none;color:var(--muted)}.songbox .chev{width:14px;height:14px}
+#open{flex:1;gap:8px;padding:0 8px;text-align:left}
+#kinds{flex:none;margin-left:auto;color:var(--muted);font-size:12px;font-weight:600;white-space:nowrap}
+#midiKind:not(:empty)::before{content:" + "}
+#addMidi,#addSong{flex:none;gap:4px;height:30px;padding:0 10px 0 7px;border:1px dashed var(--muted);color:var(--muted);font-size:12px;font-weight:600}
 #addMidi:hover,#addSong:hover{border-style:solid;border-color:var(--accent);color:var(--accent)}
-#addMidi .i,#addSong .i{width:11px;height:11px;stroke-width:3}
+#addMidi .i,#addSong .i{width:13px;height:13px;color:inherit}
 /* Beside the volume: the instrument shown, and what plays, a choice once the song has a recording and a companion. */
 .pick{display:flex;flex:none;gap:2px;padding:3px;background:var(--panel);border-radius:calc(var(--ctl-s)/2 + 3px)}
 .pick button{min-width:0;min-height:var(--ctl-s);padding:0 11px 0 9px;display:flex;align-items:center;gap:5px;border-radius:calc(var(--ctl-s)/2);font-size:var(--fs-s);font-weight:600}
@@ -123,12 +115,7 @@ header{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,540px
 <header>
   <div class="brand"><button id="brand" title="Menu" aria-label="Menu" aria-haspopup="true"><svg viewBox="2.4 5 24 20" aria-hidden="true"><path fill-rule="evenodd" d="M18.36 12.23A7.4 5.6-22 1 0 4.64 17.77 7.4 5.6-22 1 0 18.36 12.23ZM15.76 11.68A5.4 2.5-38 1 0 7.24 18.32 5.4 2.5-38 1 0 15.76 11.68Z" fill="currentColor"/><path d="M17.4 13.9V19.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="22.6" cy="13.6" r="1.9" fill="var(--accent)"/><circle cx="22.6" cy="19.8" r="1.9" fill="var(--accent)"/></svg><span>adagio</span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button><a id="support" href="https://ko-fi.com/michelerizzo" target="_blank" rel="noopener" title="Support Adagio" aria-label="Support Adagio"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h13v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM16 9h2a3 3 0 0 1 0 6h-2"/><path d="M9.5 10.9c-.9-1.3-2.9-.6-2.9 1 0 1.5 2.9 3.4 2.9 3.4s2.9-1.9 2.9-3.4c0-1.6-2-2.3-2.9-1z" fill="currentColor" stroke="none"/></svg></a></div>
   <div class="songbox">
-    <span class="file">
-      <button id="open" data-key="open" title="Open a song"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span id="fname" class="song">No song</span></button>
-      <span id="songChip" class="kind"><span id="fkind"></span><button id="dropSong" class="hidden" aria-label="Remove the recording" title="Remove the recording: its companion file stays, as the song"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>
-    </span>
-    <span id="chipPlus" class="hidden" aria-hidden="true">+</span>
-    <span id="midi" class="kind hidden"><span id="midiKind"></span><button id="dropMidi" aria-label="Remove the companion file" title="Remove the companion file"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>
+    <button id="open" data-key="open" title="Open a song" aria-haspopup="true"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span id="fname" class="song">No song</span><span id="kinds"><span id="fkind"></span><span id="midiKind"></span></span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     <button id="addMidi" class="hidden" title="Add a companion file of this song, a MIDI file or a score (MusicXML, Guitar Pro): its notes are shown in place of the notes found, and can be played; a score is also shown as sheet music"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Companion</button>
     <button id="addSong" class="hidden" title="Add a recording of this song: these notes are lined up with it, and you can play either"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Song</button>
   </div>
@@ -443,6 +430,7 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 /* One choice of several: a label and a segmented switch, like the dock's wells. */
 .pop .line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 4px 4px 10px}
 .pop .line div{display:flex;gap:2px;padding:3px;background:var(--inset);border-radius:calc(var(--ctl-s)/2 + 3px)}
+.pop .line>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .pop .line button{width:auto;min-width:0;min-height:var(--ctl-s);padding:0 12px;border-radius:calc(var(--ctl-s)/2);font-size:var(--fs-s);font-weight:600}
 .pop .line button:not([aria-pressed=true]):hover{background:var(--strip)}
 .pop .line.stack{flex-wrap:wrap;row-gap:6px}.pop .line.stack div{flex:1 0 100%}.pop .line.stack button{flex:1 0 auto;padding:0 8px;white-space:nowrap;justify-content:center}

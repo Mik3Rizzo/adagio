@@ -10,6 +10,7 @@
 - Panels are hidden and shown by a small eye on each (`.eye`, `showPanel`), seen, like the waveform's `.zoom` controls, only while the mouse is on the panel, not in the menu (user rulings); always there on touch: hidden, a thin bar with the name stays; the waveform's eye is in `.zoom` (user ruling) and, once hidden, on the strip that stays. `#sheet`'s right padding keeps alphaTab's credit clear of its eye.
 - Dock: one pill, four segments, Play largest and central; 4 px between segments, inner radii 6 px, outer ends large (user ruling); panels open upward and the dock keeps its height.
 - Breakpoints: one row to 900 px, chips below; 820 px header loses its texts, 760 px puts the song box on its own row; 760 px loop controls behind one button.
+- Song box: one button, the name and, quieter, the files' kinds, with one menu (user ruling): this song's files with Remove, then what can be opened. Beside it, the way to add the missing file.
 - Frames run only while playing or once after a change (`draw` schedules `tick`); seldom-changing layers are cached (`layer`).
 - A key goes dark `restrike()` before it is struck again.
 - `vendor/LibreBodoni-Italic.woff2` holds only the letters of "adagio".
