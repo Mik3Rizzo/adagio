@@ -853,7 +853,7 @@ function readColors() {
   // Text on a note's colour: dark on a light colour, white on a dark one.
   for (const k of ["left", "right", "accent"]) {
     const [r, g, b] = colors[k].match(/\d+/g).map(Number);
-    colors[k + "-ink"] = 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#16181d" : "#ffffff";
+    colors[k + "-ink"] = 0.299 * r + 0.587 * g + 0.114 * b > 120 ? "#16181d" : "#ffffff";
   }
   themeVersion++;
 }

@@ -1,5 +1,6 @@
 # UI
 - Colour roles: blue (`--accent`) the player and the user; teal (`--accent2`) only the right hand; coral (`--accent3`) only the left; a guitar's notes blue; amber (`--warn`) only the notes' badge; greys for reference points.
+- Light theme (user rulings): panels and toolbars stand clearly apart from the page, blue, teal and coral as soft as in the dark one. `--accent` is also text on white: no lighter than 4.5:1. `--inset` is the page's own grey, so a well on the page itself uses `--panel`.
 - Occasional things go in the menu, opened by the logo button (`#brand`), but the support link is beside the logo (user ruling); no extra text on screen.
 - `#badge` on the roll (`aboutNotes`) is the only place for the notes' source and warnings, one at a time, a warning first: a badge clear without its tooltip, never clickable (user ruling). `#notesState` holds only the progress.
 - One file opened or dropped is always the song; a companion is paired only by "+ Companion", "+ Song" or dropping both together (user ruling). A file that can't be opened leaves the song as it was and says so in a popover (`unread`).

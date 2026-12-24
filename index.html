@@ -11,20 +11,20 @@
 <link rel="icon" href="icon.svg?v=5" type="image/svg+xml">
 <style>
 :root{color-scheme:light dark;
---bg:light-dark(#f3f4f6,#0d1013);--panel:light-dark(#ffffff,#171b20);--panel2:light-dark(#f2f4f7,#20252c);--line:light-dark(#e1e5ea,#2b313a);
---ink:light-dark(#14171c,#e9ecf1);--muted:light-dark(#5d6672,#97a1ad);--accent:light-dark(#1f4fe0,#6f95ff);--accent-ink:light-dark(#fff,#0b0d10);
---loop:light-dark(rgba(31,79,224,.12),rgba(111,149,255,.16));--loop-edge:var(--accent);--wave:light-dark(#b9c0ca,#4a525d);--played:light-dark(#9db1ee,#4f66a6);
---roll:light-dark(#f8f9fb,#13161a);--rail:light-dark(#eceef2,#1c2026);
+--bg:light-dark(#d9dee5,#0d1013);--panel:light-dark(#ffffff,#171b20);--panel2:light-dark(#e9edf2,#20252c);--line:light-dark(#cbd2db,#2b313a);
+--ink:light-dark(#14171c,#e9ecf1);--muted:light-dark(#4c5561,#97a1ad);--accent:light-dark(#456fe5,#6f95ff);--accent-ink:light-dark(#fff,#0b0d10);
+--loop:light-dark(rgba(69,111,229,.14),rgba(111,149,255,.16));--loop-edge:var(--accent);--wave:light-dark(#98a2b0,#4a525d);--played:light-dark(#7d97ea,#4f66a6);
+--roll:light-dark(#fcfdfe,#13161a);--rail:light-dark(#e3e8ee,#1c2026);
 /* Colour roles. Blue (accent): the player and you, so pressed controls, the played part, the loop.
    Teal (accent2): the right hand only. Coral (accent3): the left hand only.
    Amber (warn): the notes' badge, when something could not be worked out.
    Neutral greys: reference points, so the play head, the waveform, the ruler and the markers.
    The logo is a lowercase a drawn as a half note, the long slow note, followed by the two dots of a repeat sign. */
---accent2:light-dark(#0d9488,#2dd4bf);--accent3:light-dark(#e0533f,#ff8a7a);--right:var(--accent2);--left:var(--accent3);
+--accent2:light-dark(#1fa99b,#2dd4bf);--accent3:light-dark(#f0705c,#ff8a7a);--right:var(--accent2);--left:var(--accent3);
 --warn:light-dark(#8a5a00,#f5c451);--warn-bg:light-dark(#fdf0cf,#3a2f14);
 --hover-key:light-dark(#d9dde3,#c7ccd4);
 /* The dock: its segments, the darker wells inside them, the strip that opens a segment. */
---dock:light-dark(#ffffff,#22262d);--inset:light-dark(#e6e9ee,#14171b);--strip:light-dark(#eceff3,#2d333e);
+--dock:light-dark(#ffffff,#22262d);--inset:light-dark(#d9dee5,#14171b);--strip:light-dark(#e3e8ee,#2d333e);
 /* Sizes: one gap, two radii, three control sizes, four type sizes. */
 --gap:10px;--r:10px;--r-panel:14px;
 --ctl-l:40px;--ctl:36px;--ctl-s:30px;
@@ -85,10 +85,10 @@ header{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,540px
 #addMidi:hover,#addSong:hover{border-style:solid;border-color:var(--accent);color:var(--accent)}
 #addMidi .i,#addSong .i{width:11px;height:11px;stroke-width:3}
 /* Beside the volume: the instrument shown, and what plays, a choice once the song has a recording and a companion. */
-.pick{display:flex;flex:none;gap:2px;padding:3px;background:var(--inset);border-radius:calc(var(--ctl-s)/2 + 3px)}
+.pick{display:flex;flex:none;gap:2px;padding:3px;background:var(--panel);border-radius:calc(var(--ctl-s)/2 + 3px)}
 .pick button{min-width:0;min-height:var(--ctl-s);padding:0 11px 0 9px;display:flex;align-items:center;gap:5px;border-radius:calc(var(--ctl-s)/2);font-size:var(--fs-s);font-weight:600}
 .pick .i,.combo .i{width:17px;height:17px;pointer-events:none}
-.combo{flex:none;min-width:0;min-height:calc(var(--ctl-s) + 6px);padding:0 8px 0 12px;display:flex;align-items:center;gap:6px;background:var(--inset);border-radius:calc(var(--ctl-s)/2 + 3px);font-size:var(--fs-s);font-weight:600}
+.combo{flex:none;min-width:0;min-height:calc(var(--ctl-s) + 6px);padding:0 8px 0 12px;display:flex;align-items:center;gap:6px;background:var(--panel);border-radius:calc(var(--ctl-s)/2 + 3px);font-size:var(--fs-s);font-weight:600}
 .combo .chev{width:14px;height:14px;color:var(--muted)}
 #part:not([data-now=piano]) .p,#part:not([data-now=tab]) .g{display:none}
 .pick button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
