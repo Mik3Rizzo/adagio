@@ -1,15 +1,24 @@
 // Adagio's offline cache: every file of the app, kept after the first
 // visit; the network is asked first (past the browser's own cache, which
 // would keep a file it thinks is fresh), so a new version shows at once.
-const CACHE = "adagio-v88";
+const CACHE = "adagio-v89";
 const FILES = ["./", "index.html", "src/app.js", "src/notes.js", "src/notes-worker.js", "src/hands.js", "src/score.js", "src/sheet.js", "src/engrave.js", "src/frets.js", "src/tour.js", "icon.svg", "manifest.webmanifest",
   "vendor/basic-pitch.onnx", "vendor/LibreBodoni-Italic.woff2", "changelog/0.1.0.json",
   "demo/canon.musicxml"];
 // The libraries, from their public host at pinned versions: a file never changes, so
-// it is kept once, across the app's versions.
+// it is kept once, across the app's versions. The page of a first visit asks for them before
+// this worker is there, so they are kept at install too; one that fails, when it is next used.
 const LIBS = "adagio-libs";
 const LIB_HOSTS = ["cdn.jsdelivr.net", "upload.wikimedia.org"]; // the second: the demo's recording
-self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" }))))));
+const LIB_FILES = ["https://cdn.jsdelivr.net/npm/signalsmith-stretch@1.3.2/SignalsmithStretch.mjs",
+  "https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.9.0/dist/alphaTab.min.mjs", "https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.9.0/dist/alphaTab.core.min.mjs", "https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.9.0/dist/font/Bravura.woff2",
+  "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.bundle.min.mjs", "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm",
+  "https://upload.wikimedia.org/wikipedia/commons/6/62/Pachelbel%27s_Canon.ogg"];
+async function keepLibs() {
+  const c = await caches.open(LIBS);
+  await Promise.allSettled(LIB_FILES.map(async (f) => (await c.match(f)) || c.add(new Request(f, { mode: "cors", credentials: "omit" }))));
+}
+self.addEventListener("install", (e) => e.waitUntil(Promise.all([caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))), keepLibs()])));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => /^adagio-v\d+$/.test(k) && k !== CACHE).map((k) => caches.delete(k))))));
 self.addEventListener("fetch", (e) => {
   const { origin, host } = new URL(e.request.url);
