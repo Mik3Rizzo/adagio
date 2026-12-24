@@ -1,5 +1,5 @@
 # Core
-Adagio: browser practice player (slow down, change key, loop, piano roll, sheet music); nothing uploaded; PWA.
+Adagio: browser practice player (slow down, change key, loop, piano roll, sheet music); songs never uploaded; PWA.
 Plain ES modules, no build, no framework; Web Audio worklet, module Worker, canvases; localStorage, IndexedDB.
 Page files at the root; own code in `src/`; third-party code is linked, not kept.
 - any task: [conventions](conventions.md)
