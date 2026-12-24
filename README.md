@@ -16,7 +16,7 @@
 
 - **Slow down** a recording without changing its pitch.
 - **Loop** the hard bar.
-- **Follow the sheet music**, with a cursor on the note being played.
+- **Follow the sheet music**: the notes light up as they play.
 - **See the notes** on a piano roll, one hand at a time if you like.
 - **Change the key** to suit your voice or tuning.
 - **Play along** on a MIDI keyboard, with a grand piano sound.
