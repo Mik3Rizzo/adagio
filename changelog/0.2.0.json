@@ -1,0 +1,75 @@
+{
+  "date": "2026-12-24",
+  "changes": {
+    "add": [
+      {
+        "area": "Demo",
+        "text": "Try the player at once on Pachelbel's Canon in D, with a short guided tour you can replay from the menu"
+      },
+      {
+        "area": "Sheet Music",
+        "text": "Read any song for piano, for guitar in tablature, or both when it has both"
+      },
+      {
+        "area": "Sheet Music",
+        "text": "Get a sheet from a recording or a MIDI file played by hand, when it keeps a steady beat"
+      },
+      {
+        "area": "Piano Roll",
+        "text": "See where the notes come from, and what is wrong when they may not be right"
+      },
+      {
+        "area": "Loop",
+        "text": "See the loop's A and B on the whole-song strip"
+      },
+      {
+        "area": "App",
+        "text": "Choose the light, dark or system theme in the menu"
+      },
+      {
+        "area": "App",
+        "text": "Hide the waveform, the sheet or the piano roll with the eye on each"
+      }
+    ],
+    "change": [
+      {
+        "area": "App",
+        "text": "Your last song opens again when you come back"
+      },
+      {
+        "area": "App",
+        "text": "Open songs, add or remove a companion file and find recent songs in one menu, on the song box"
+      },
+      {
+        "area": "App",
+        "text": "Panels and toolbars stand out better in the light theme"
+      },
+      {
+        "area": "Sheet Music",
+        "text": "The sheet keeps one height through the whole song"
+      }
+    ],
+    "fix": [
+      {
+        "area": "Companion Files",
+        "text": "A file at a very different tempo from the recording is no longer lined up seconds off"
+      },
+      {
+        "area": "Companion Files",
+        "text": "A file of another song is told apart, and shown with its own notes and tempo"
+      },
+      {
+        "area": "Metronome",
+        "text": "Tempos written in a file are shown as they are, never halved or doubled"
+      },
+      {
+        "area": "Metronome",
+        "text": "A MIDI file played by hand no longer always counts as 120 bpm"
+      },
+      {
+        "area": "App",
+        "text": "It works offline after a single visit"
+      }
+    ]
+  }
+}

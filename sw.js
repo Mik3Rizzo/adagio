@@ -1,9 +1,9 @@
 // Adagio's offline cache: every file of the app, kept after the first
 // visit; the network is asked first (past the browser's own cache, which
 // would keep a file it thinks is fresh), so a new version shows at once.
-const CACHE = "adagio-v90";
+const CACHE = "adagio-v91";
 const FILES = ["./", "index.html", "src/app.js", "src/notes.js", "src/notes-worker.js", "src/hands.js", "src/score.js", "src/sheet.js", "src/engrave.js", "src/frets.js", "src/tour.js", "icon.svg", "manifest.webmanifest",
-  "vendor/basic-pitch.onnx", "vendor/LibreBodoni-Italic.woff2", "changelog/0.1.0.json",
+  "vendor/basic-pitch.onnx", "vendor/LibreBodoni-Italic.woff2", "changelog/0.2.0.json",
   "demo/canon.musicxml"];
 // The libraries, from their public host at pinned versions: a file never changes, so
 // it is kept once, across the app's versions. The page of a first visit asks for them before

@@ -9,7 +9,7 @@
   <a href="https://ko-fi.com/michelerizzo"><img src="https://img.shields.io/badge/Ko--fi-2b313a?style=for-the-badge&logo=kofi&logoColor=white" alt="Buy me a coffee on Ko-fi"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/Contribute-2b313a?style=for-the-badge&logo=github&logoColor=white" alt="Contribute: run and develop Adagio"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/AGPL_3.0-2b313a?style=for-the-badge&logo=gnu&logoColor=white" alt="Licence: GNU AGPL 3.0"></a>
-  <a href="changelog/0.1.0.json"><img src="https://img.shields.io/badge/v0.1.0-2b313a?style=for-the-badge" alt="Version 0.1.0: what is new"></a>
+  <a href="changelog/0.2.0.json"><img src="https://img.shields.io/badge/v0.2.0-2b313a?style=for-the-badge" alt="Version 0.2.0: what is new"></a>
 </p>
 
 ## What it does
