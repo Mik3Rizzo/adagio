@@ -11,7 +11,7 @@
 //   page → { type: "options", options }  found again from the same answers
 //   page → { type: "score", notes }  a score's notes (or null): once the song is
 //            heard, they are placed on it and sent in place of the notes found
-//   ←      { type: "notes", ..., score: { shift, heard, fit } }  then
+//   ←      { type: "notes", ..., score: { shift, heard, fit, poor, bars } }  then
 //   ←      { type: "error", message }
 import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.bundle.min.mjs";
 import { createGrid, notesInPart, notesInSeconds, partCount, partNeeds, tempoOf, WINDOW, windowStart } from "./notes.js";

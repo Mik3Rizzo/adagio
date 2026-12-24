@@ -531,10 +531,10 @@ async function readFile(file, beside, keep = true) {
 async function addCompanion(name, bytes) {
   const { key, hash } = st;
   try {
-    const { notes, bars, page, division, fit } = await companion(bytes, name);
+    const { notes, bars, page, division, bpm, fit } = await companion(bytes, name);
     if (st.key !== key) return; // another song was opened meanwhile
     if (!notes.length) return unread(name, "it has no notes");
-    setScore(notes, name, bars, page, division, bytes, fit);
+    setScore(notes, name, bars, page, division, bytes, fit, bpm);
     if (hash) kept.put("midis", hash, { name, bytes });
   } catch (error) {
     console.warn(error);
@@ -1828,15 +1828,17 @@ async function findNotes() {
     st.notesDone = data.done;
     if (data.type === "progress") return showProgress();
     st.placed = data.score ?? null;
-    st.bars = data.score?.bars ?? [];
+    // Placed badly, a companion is shown as it is: its own notes, bars and tempo.
+    const own = data.score?.poor && st.score;
+    st.bars = own ? own.bars : data.score?.bars ?? [];
     if (!data.score) st.hands = "both";
     st.page = st.fit = null; // the notes heard change: their sheet is written again
     // A companion's notes have their hands already; the ones heard, a guess.
-    setNotes(data.score ? data.notes : assignHands(data.notes));
+    setNotes(own ? own.notes : data.score ? data.notes : assignHands(data.notes));
     st.notesState = data.complete ? "found" : "finding";
     if (st.source === "midi") data.score ? loadSound() : setSource("song"); // other notes, another sound
     // The tempo: as the score is played here, else as heard.
-    if (data.complete) setBpm(data.score && st.score ? placedTempo() : heardTempo(data.tempo), true);
+    if (data.complete) setBpm(own ? own.bpm : (data.score && st.score && placedTempo()) || heardTempo(data.tempo), true);
     if (data.complete && !st.score) writeHeard();
     fitRoll();
     renderNotes();
@@ -1873,9 +1875,9 @@ let rewriting = 0;
 // A score for the song (a MIDI file's notes), or none: the worker places
 // its notes on the recording, and they are shown in place of the notes found.
 // `bytes`: the companion's file, to open it as the song if the recording is taken away.
-function setScore(notes, name = "", bars = [], page = null, division = 480, bytes = null, fit = null) {
+function setScore(notes, name = "", bars = [], page = null, division = 480, bytes = null, fit = null, bpm = 0) {
   if (notes && !notes.length) return;
-  st.score = notes && { name, notes, bars, page, division, bytes, fit };
+  st.score = notes && { name, notes, bars, page, division, bytes, fit, bpm };
   st.placed = null;
   worker?.postMessage({ type: "score", notes, bars });
   if (notes && worker && st.notesState === "found") st.notesState = "finding"; // while it's placed
@@ -2113,7 +2115,7 @@ function aboutNotes() {
   const heard = !st.midi && !st.score; // the notes come from the recording alone
   if (heard && !st.all.length) return ["No notes found", "Try a higher note sensitivity.", true];
   // The score sits badly on the recording: another arrangement or song.
-  if (st.score && st.placed?.heard < 0.6) return ["Poor match with the recording", `Only ${Math.round(st.placed.heard * 100)} % of the file's notes are in the recording.`, true];
+  if (st.score && st.placed?.poor) return ["Poor match with the recording", "The file's notes don't follow the recording: they are shown at the file's own tempo.", true];
   if (heard && !st.bpmFound && !st.bpmMine) return ["No sheet: no tempo found", "Try setting the tempo.", true];
   if (paper() && !page()) return [partOf(paper().own) === "tab" ? "No tab: notes off the grid" : "No sheet: notes off the grid", "It is written only for notes on a grid of sixteenths.", true];
   const fit = st.score ? st.score.fit : st.fit;

@@ -175,7 +175,10 @@ const REACH = 70; // frames either side (0.8 s) a chord may be moved to its onse
 const JUMP = 0.005; // what a frame of difference between two chords' moves costs, in onsets
 const HEARD = 0.25; // the onsets a chord needs, on average, to count as heard
 const CHORD = 0.03; // seconds: score notes starting this close are one chord
-const MAX_CELLS = 30e6; // the most cells the alignment fills; longer songs take coarser steps
+const STRETCHES = [1, 2, 0.5]; // the score's own speed, then half and double: lined up at whichever fits best
+const SURE = 0.9; // the part of the notes heard that settles it: the score is this recording's
+const ORDER = 0.03; // else, how much better than played backwards it must fit
+const MAX_CELLS = 8e6; // the most cells the alignment fills (at the score's own speed); longer songs take coarser steps
 
 // The grid frame (with a fraction) at `seconds`: frameTime's inverse.
 function frameAt(seconds) {
@@ -232,35 +235,14 @@ export function transposition(score, note, frames) {
 }
 
 /**
- * The score's notes placed on the recording: its grid of `frames` frames
- * (note and onset activations, as grid.rows gives them). Returns the notes
- * in the recording's seconds, sorted by start then pitch, each keeping the
- * score's other fields, and how well it went: `shift` (semitones the score
- * was moved), `heard` (the part of the notes whose onset the model heard
- * where the score put them) and `fit` (0 to 1, how alike the two are along
- * the way), and `bars`: the score's bar starts, in the recording's seconds.
- * @param {ScoreNote[]} score sorted by start
- * @param {number[]} [bars] the score's bar starts, in its own seconds
- * @param {Float32Array} note @param {Float32Array} onset @param {number} frames
+ * The cheapest way through a score and a recording (its `m` steps of keys in
+ * `A`), counting `step` seconds of the score as one of the recording's steps:
+ * for each of the score's `n` steps, the mean of the recording's is `sum` / `count`.
  */
-export function alignScore(score, note, onset, frames, bars = []) {
-  if (!score.length || frames < BIN * 4) return { notes: [], shift: 0, heard: 0, fit: 0, bars: [] };
-  const shift = transposition(score, note, frames);
+function lineUp(score, shift, A, m, step) {
   const first = score[0].start;
   const length = score.reduce((most, n) => Math.max(most, n.end), 0) - first;
-  // Coarser steps for a long song, the same for both.
-  let bin = BIN;
-  while ((frames / bin) * (length / ((bin * FRAME_HOP) / RATE)) > MAX_CELLS) bin *= 2;
-  const step = (STEP * bin) / BIN;
-  const m = Math.floor(frames / bin); // the recording's steps
-  const n = Math.max(2, Math.ceil(length / step) + 1); // the score's
-
-  // The recording, step by step: each key's mean activation.
-  const A = new Float32Array(m * KEYS);
-  for (let j = 0; j < m; j++) {
-    for (let r = j * bin; r < (j + 1) * bin; r++) for (let k = 0; k < KEYS; k++) A[j * KEYS + k] += note[r * KEYS + k];
-  }
-  unit(A, m);
+  const n = Math.max(2, Math.ceil(length / step) + 1); // the score's steps
   // The score: each note loud at its start, fading while held.
   const S = new Float32Array(n * KEYS);
   for (const s of score) {
@@ -321,6 +303,47 @@ export function alignScore(score, note, onset, frames, bars = []) {
     if (way !== 1) j--;
     if (j < 0) j = 0;
   }
+  return { fit, sum, count, n, step };
+}
+
+const backwards = (score) => {
+  const end = score.reduce((most, n) => Math.max(most, n.end), 0);
+  return score.map((n) => ({ ...n, start: end - n.end, end: end - n.start })).sort((a, b) => a.start - b.start);
+};
+
+/**
+ * The score's notes placed on the recording: its grid of `frames` frames
+ * (note and onset activations, as grid.rows gives them). Returns the notes
+ * in the recording's seconds, sorted by start then pitch, each keeping the
+ * score's other fields, and how well it went: `shift` (semitones the score
+ * was moved), `heard` (the part of the notes whose onset the model heard
+ * where the score put them), `fit` (0 to 1, how alike the two are along the
+ * way) and `poor` (it isn't this recording's score, or is placed wrongly), and
+ * `bars`: the score's bar starts, in the recording's seconds.
+ * @param {ScoreNote[]} score sorted by start
+ * @param {number[]} [bars] the score's bar starts, in its own seconds
+ * @param {Float32Array} note @param {Float32Array} onset @param {number} frames
+ */
+export function alignScore(score, note, onset, frames, bars = []) {
+  if (!score.length || frames < BIN * 4) return { notes: [], shift: 0, heard: 0, fit: 0, poor: true, bars: [] };
+  const shift = transposition(score, note, frames);
+  const first = score[0].start;
+  const length = score.reduce((most, n) => Math.max(most, n.end), 0) - first;
+  // Coarser steps for a long song, the same for both.
+  let bin = BIN;
+  while ((frames / bin) * (length / ((bin * FRAME_HOP) / RATE)) > MAX_CELLS) bin *= 2;
+  const m = Math.floor(frames / bin); // the recording's steps
+
+  // The recording, step by step: each key's mean activation.
+  const A = new Float32Array(m * KEYS);
+  for (let j = 0; j < m; j++) {
+    for (let r = j * bin; r < (j + 1) * bin; r++) for (let k = 0; k < KEYS; k++) A[j * KEYS + k] += note[r * KEYS + k];
+  }
+  unit(A, m);
+  // The way through at each stretch. (A score much faster than the recording is
+  // badly lined up at its own speed: the waits cost more than the wrong notes.)
+  const ways = STRETCHES.map((stretch) => lineUp(score, shift, A, m, (STEP * bin) / BIN / stretch));
+  const { fit, sum, count, n, step } = ways.reduce((best, way) => (way.fit > best.fit ? way : best));
   // The grid frame for a time in the score.
   const frameFor = (seconds) => {
     const x = Math.min(n - 1, Math.max(0, (seconds - first) / step));
@@ -417,5 +440,9 @@ export function alignScore(score, note, onset, frames, bars = []) {
     if (later !== undefined && p.end > later) p.end = Math.max(p.start + 0.03, later);
     next.set(key, p.start);
   }
-  return { notes: placed, shift, heard: heardCount / score.length, fit, bars: bars.map((t) => timeAt(frameOf(t))).filter((t, i, all) => !i || t > all[i - 1]) };
+  const heard = heardCount / score.length;
+  // Many of any score's notes are heard somewhere near, in the same key. But
+  // another song's fit as well played backwards; this one's need their order.
+  const poor = heard < SURE && fit - lineUp(backwards(score), shift, A, m, step).fit < ORDER;
+  return { notes: placed, shift, heard, fit, poor, bars: bars.map((t) => timeAt(frameOf(t))).filter((t, i, all) => !i || t > all[i - 1]) };
 }
