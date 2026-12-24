@@ -2,7 +2,7 @@
 - Demo (`openDemo`): `demo/canon.musicxml`, piano and guitar; the piano is written down from Lee Galloway's recording (Wikimedia Commons, CC BY-SA 3.0, credit required, downloaded and never in the repo), the guitar part is ours and not in the recording. It opens beside the recording, or alone when that can't be fetched. Never kept among the recent songs.
 - alphaTab only reads and draws, loaded on first use; its MIDI file of the score goes through `companion` like any MIDI file.
 - `moveCursor(tick)` takes the MIDI file's ticks; alphaTab counts 960 a quarter note (`scale`, `slack`).
-- `#sheet` shows one line: `showRow` hides every other line's element.
+- `#sheet` shows one line: `showRow` hides every other line's element. Its height is one for the whole song, the upper staff at one level (`steady`), so nothing moves from line to line (user ruling).
 - Sounding notes: a `<style>` rule on alphaTab's beat groups (`g.b<id>`) colours heads; stems lie outside the groups and are matched by place (`lightStems`). No cursor line (user ruling: it covered the notes); a hand practised alone is the only one coloured.
 - Notes get a sheet only with at least 90 % of them on a sixteenth grid (`src/engrave.js`): a MIDI file's own ticks first; failing that, and for notes heard in a recording, the steady grid `fitGrid` finds near a tempo (the user's, then the one found). The sheet is display only.
 - `fitGrid` sets `tick` in sixteenths (`division` 4) and takes bar 1 at the first note, in 4/4; a fitted MIDI file's `bars` and `division` are the fit's, not the file's.

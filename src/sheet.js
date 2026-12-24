@@ -132,7 +132,9 @@ export function showSheet(el, page, onBeat, look) {
   api.postRenderFinished.on(() => {
     if (!shown) return;
     shown.at = shown.row = null;
-    showRow(api.boundsLookup?.staffSystems[0]?.realBounds);
+    const rows = api.boundsLookup?.staffSystems ?? [];
+    steady(rows);
+    showRow(rows[0]);
     moveCursor(shown.tick);
   });
   api.renderScore(page.score, page.tracks);
@@ -146,20 +148,41 @@ export function hideSheet() {
   shown = null;
 }
 
-// The panel is one line of music high and shows only that line: the one
-// being played (the first before the music starts). alphaTab draws each
-// line in an element of its own: the others are hidden, so nothing of the
-// lines above and below (a slur, a stem) shows at the edges.
+// alphaTab draws each line of music in an element of its own.
+function lineOf(row) {
+  const mid = row.realBounds.y + row.realBounds.h / 2;
+  return [...(shown.el.querySelector(".at-surface")?.children ?? [])].find((l) => l.offsetTop <= mid && mid < l.offsetTop + l.offsetHeight);
+}
+const staffOf = (row) => row.bars[0].bars[0].visualBounds.y; // where its upper staff begins
+
+// Lines differ in height, by how far their notes go above and below the staves. The panel
+// has room for all of them, with the upper staff at one level, so nothing moves from
+// one line to the next.
+function steady(rows) {
+  let above = 0;
+  let below = 0;
+  for (const row of rows) {
+    const line = lineOf(row);
+    if (!line) continue;
+    const staff = staffOf(row) - line.offsetTop;
+    above = Math.max(above, staff);
+    below = Math.max(below, line.offsetHeight - staff);
+  }
+  if (!below) return;
+  const paper = shown.el.firstElementChild;
+  paper.style.padding = `${Math.ceil(above)}px 0 ${Math.ceil(below)}px`; // the first and last lines can be scrolled to their level
+  shown.el.style.height = `${Math.ceil(above + below)}px`;
+}
+
+// The panel shows only the line being played (the first before the music starts): the
+// others are hidden, so nothing of the lines above and below (a slur, a stem) shows
+// at the edges.
 function showRow(row) {
-  if (!row || (shown.row && shown.row.y === row.y && shown.row.h === row.h)) return;
+  if (!row || shown.row === row) return;
   shown.row = row;
-  const lines = [...(shown.el.querySelector(".at-surface")?.children ?? [])];
-  const mid = row.y + row.h / 2;
-  const mine = lines.find((l) => l.offsetTop <= mid && mid < l.offsetTop + l.offsetHeight);
-  for (const l of lines) l.style.visibility = l === mine ? "" : "hidden";
-  const top = mine ? mine.offsetTop : row.y;
-  shown.el.style.height = `${Math.ceil(mine ? mine.offsetHeight : row.h)}px`;
-  shown.el.scrollTo({ top });
+  const mine = lineOf(row);
+  for (const l of shown.el.querySelector(".at-surface")?.children ?? []) l.style.visibility = l === mine ? "" : "hidden";
+  shown.el.scrollTo({ top: staffOf(row) }); // the paper starts `above` lower
 }
 
 /**
@@ -197,5 +220,5 @@ export function moveCursor(tick, hands = shown?.hands ?? "both") {
       return `#sheet g.b${b.id} :not(rect)[fill]:not([fill=none]){fill:${colour}}#sheet g.b${b.id} [stroke]:not([stroke=none]){stroke:${colour}}`;
     })
     .join("");
-  showRow(bounds.barBounds.masterBarBounds.staffSystemBounds.realBounds);
+  showRow(bounds.barBounds.masterBarBounds.staffSystemBounds);
 }
