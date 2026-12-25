@@ -283,7 +283,7 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 .dock .ab.set{color:var(--loop-edge)}
 /* Smaller windows: the same dock in one row, tighter in two steps; then
    (it no longer fits) pitch, tempo and speed are chips showing only their
-   label and value, still in one row with the player, whose A, B and loop
+   label (the metronome's icon) and value, still in one row with the player, whose A, B and loop
    switch go behind one loop button on a narrow window. A chip opens its controls in a panel as wide as the dock,
    above it. */
 .chip,#loopChip{display:none}
@@ -296,7 +296,7 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
   .dock .pm{width:30px}
   .dock .xp{width:18px}
 }
-@media(max-width:900px){
+@media(max-width:960px){
   .dock{position:relative}
   /* One piece: small corners between its parts, large ones at its two ends. */
   .seg .panel,.seg.open .panel{border-radius:6px;box-shadow:none}
@@ -368,15 +368,15 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
     </section>
     <section class="seg" id="metroSeg" aria-label="Metronome">
       <div class="panel">
-        <button class="chip" id="metroChip" aria-expanded="false" title="Tempo: show its controls"><span class="cap">Tempo</span><span class="v num"><span></span><small class="u">bpm</small></span></button>
+        <button class="chip" id="metroChip" aria-expanded="false" title="Metronome: show its controls" aria-label="Metronome: show its controls"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6l4 18H5zM12 15l5-8M7.5 15h9"/></svg><span class="v num"><span></span><small class="u">bpm</small></span></button>
         <div class="body">
           <div class="adv">
             <div class="arow"><span class="cap">Beats</span><div class="inset" id="meters"></div></div>
-            <div class="arow"><button id="tap" data-key="tap" class="txt" title="Tap the tempo">Tap tempo</button><button id="follow" class="txt" aria-pressed="false" title="The click follows the speed: the tempo is the song's">Follow speed</button></div>
+            <div class="arow"><button id="tap" data-key="tap" class="txt" title="Tap the tempo">Tap tempo</button></div>
           </div>
-          <div class="srow"><div id="bpm" class="val num"><button class="cap" id="bpmReset" title="Back to the song's own tempo"><span id="bpmCap">Tempo</span><svg class="i rs" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4"/></svg></button><span class="v"><span id="bpmVal">120</span><small class="u">bpm</small></span></div><div class="pmv"><button id="bpmUp" class="pm" aria-label="Faster by 1 BPM"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="bpmDown" class="pm" aria-label="Slower by 1 BPM"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div><button id="metroOn" data-key="metro" class="ic" aria-pressed="false" title="Metronome on / off" aria-label="Metronome"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6l4 18H5zM12 15l5-8M7.5 15h9"/></svg></button></div>
+          <div class="srow"><div id="bpm" class="val num"><button class="cap" id="bpmReset" title="Back to the song's own tempo">Metronome<svg class="i rs" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4"/></svg></button><span class="v"><span id="bpmVal">120</span><small class="u">bpm</small></span></div><div class="pmv"><button id="bpmUp" class="pm" aria-label="Metronome up by 1 BPM"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button><button id="bpmDown" class="pm" aria-label="Metronome down by 1 BPM"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button></div><button id="metroOn" data-key="metro" class="ic" aria-pressed="false" title="Metronome on / off" aria-label="Metronome"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6l4 18H5zM12 15l5-8M7.5 15h9"/></svg></button></div>
         </div>
-        <button id="metroMore" class="xp" aria-expanded="false" aria-label="More metronome settings" title="Beats, tap tempo, follow the speed"><svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+        <button id="metroMore" class="xp" aria-expanded="false" aria-label="More metronome settings" title="Beats, tap tempo"><svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
       </div>
     </section>
     <section class="seg player" id="playerSeg" aria-label="Player">

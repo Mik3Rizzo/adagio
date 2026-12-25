@@ -85,7 +85,7 @@ const KEY_ROWS = [
   ["Speed", "speedDown", "speedUp"],
   ["Pitch, semitone", "semiDown", "semiUp"],
   ["Pitch, cent", "centDown", "centUp"],
-  ["Tempo", "bpmDown", "bpmUp"],
+  ["Metronome, tempo", "bpmDown", "bpmUp"],
   ["Volume", "volDown", "volUp"],
   ["Zoom", "zoomOut", "zoomIn"],
   ["Fit the view to the song / loop", "fitSong", "fitLoop"],
@@ -191,7 +191,7 @@ const st = {
   page: null, // a song made from a score file: the score read (sheet.js); a recording's is in `score`
   followPitch: store.get("followPitch", true),
   level: store.get("level", "normal"),
-  metro: { on: false, bpm: store.get("bpm", 120), beats: store.get("beats", 4), accent: store.get("accent", true), follow: store.get("metroFollow", false), next: 0, beat: 0, taps: [] },
+  metro: { on: false, bpm: store.get("bpm", 120), beats: store.get("beats", 4), accent: store.get("accent", true), clicks: [], last: 0, beat: 0, taps: [] }, // `clicks`: the ones scheduled; `last`: the time of the latest; `beat`: the free click's count,
 };
 const BLOCK = 256;
 
@@ -213,9 +213,6 @@ async function ensureAudio() {
     st.clicks.connect(ctx.destination);
     st.stretch = stretch;
     applyVolume();
-    stretch.setUpdateInterval(0.05, (t) => {
-      if (st.playing) st.anchor = { input: t, at: ctx.currentTime };
-    });
     if (st.buffer) await loadIntoStretch();
   })();
   return st.ready;
@@ -271,10 +268,21 @@ function params() {
   };
 }
 
-function position() {
+// The song from `input` on, at the speed, pitch and loop now set. The node is told the time of
+// the audio clock it is heard at, LEAD from now (what it needs to have the sound whole), so
+// the place in the song is known from the clock alone.
+// why: the times the node reports are of what it reads, about 0.12 s ahead of what is heard.
+const LEAD = 0.06;
+function cue(input) {
+  st.anchor = { input, at: st.ctx.currentTime + LEAD, rate: st.rate, loop: looping() && { ...st.loop } };
+  st.stretch.schedule({ active: true, input, outputTime: st.anchor.at, ...params() });
+  metroAgain();
+}
+function position(at = st.ctx?.currentTime) {
   if (!st.playing || !st.ctx) return st.pos;
-  let t = st.anchor.input + (st.ctx.currentTime - st.anchor.at) * st.rate;
-  if (looping() && t >= st.loop.b) t = st.loop.a + ((t - st.loop.a) % (st.loop.b - st.loop.a));
+  const { input, rate, loop } = st.anchor;
+  let t = input + Math.max(0, at - st.anchor.at) * rate;
+  if (loop && t >= loop.b) t = loop.a + ((t - loop.a) % (loop.b - loop.a));
   return clamp(t, 0, st.duration);
 }
 
@@ -284,10 +292,9 @@ async function play() {
   let from = st.pos >= st.duration - 0.05 ? 0 : st.pos;
   if (looping() && (from < st.loop.a || from >= st.loop.b)) from = st.loop.a;
   st.pos = from;
-  st.stretch.schedule({ active: true, input: from, ...params() });
-  st.anchor = { input: from, at: st.ctx.currentTime };
   st.playing = true;
   st.follow = true;
+  cue(from);
   renderPlay();
 }
 
@@ -296,6 +303,7 @@ function pause() {
   st.pos = position();
   st.playing = false;
   st.stretch.schedule({ active: false });
+  metroAgain();
   idleAudio();
   renderPlay();
 }
@@ -304,20 +312,14 @@ const togglePlay = () => (st.playing ? pause() : play());
 
 function seek(t) {
   st.pos = clamp(t, 0, st.duration);
-  if (st.playing) {
-    st.stretch.schedule({ input: st.pos, ...params() });
-    st.anchor = { input: st.pos, at: st.ctx.currentTime };
-  }
+  if (st.playing) cue(st.pos);
   keepInView(st.pos, true);
   $("now").textContent = fmt(st.pos);
   draw();
 }
 
 function retune() {
-  if (st.playing) {
-    st.anchor = { input: position(), at: st.ctx.currentTime };
-    st.stretch.schedule(params());
-  }
+  if (st.playing) cue(position(st.ctx.currentTime + LEAD));
   saveSong();
   render();
 }
@@ -469,7 +471,7 @@ async function steady(notes, tempos) {
   let fit = null;
   for (const bpm of tempos) {
     const found = fitGrid(notes, bpm);
-    if (found?.bars) return { page: await pageOf(notes, found.division, [{ tick: 0, beats: 4, unit: 4 }], found.bpm), bars: found.bars, division: found.division, bpm: found.bpm, fit: null };
+    if (found?.bars) return { page: await pageOf(notes, found.division, [{ tick: 0, beats: 4, unit: 4, guessed: true }], found.bpm), bars: found.bars, division: found.division, bpm: found.bpm, fit: null };
     if (found) fit = Math.max(fit ?? 0, found.share);
   }
   return { page: null, fit };
@@ -2058,24 +2060,110 @@ function saveMidi() {
 }
 /* ---------- Metronome ---------- */
 
+// The beats of the song, when its bars are known and the tempo shown is theirs: { at (its
+// seconds), index, start (of a bar), count (in its bar) }. Null: the click keeps its own time.
+let beats = { of: null, list: null };
+function songBeats() {
+  const { bars } = st;
+  const source = paper()?.source;
+  const { bpm } = st.metro;
+  const of = [bars, source, bpm, st.bpmMine, st.bpmFound, st.notesState, st.duration];
+  if (beats.of?.every((v, i) => v === of[i])) return beats.list;
+  beats = { of, list: null };
+  if (bars.length < 2 || !(st.midi || st.notesState === "found")) return null;
+  let counts;
+  if (source?.meters[0].guessed) {
+    // Bars of four put to notes with no meter, at the tempo shown, its half or its double.
+    const count = [2, 4, 8].find((n) => Math.abs((n * source.bpm) / (4 * bpm) - 1) < 0.05);
+    if (!count) return null;
+    counts = bars.map(() => count);
+  } else {
+    if (st.bpmMine && bpm !== st.bpmFound) return null;
+    counts = source ? barCounts(source, bars.length) : bars.map((bar, i) => Math.max(1, Math.round((((bars[i + 1] ?? 2 * bar - bars[i - 1]) - bar) * st.bpmFound) / 60)));
+  }
+  const list = [];
+  const add = (at, index, start, count) => list.push({ at, index, start, count });
+  const before = (bars[1] - bars[0]) / counts[0]; // the beats go on before the first bar and after the last
+  for (let i = -Math.floor(bars[0] / before); i < 0; i++) add(bars[0] + i * before, i, i % counts[0] === 0, counts[0]);
+  let index = 0;
+  for (let i = 0, bar = bars[0]; bar < st.duration && index < 50000; i++) {
+    const count = counts[Math.min(i, counts.length - 1)];
+    const length = i < bars.length - 1 ? bars[i + 1] - bars[i] : bars.at(-1) - bars.at(-2);
+    for (let k = 0; k < count; k++) add(bar + (k * length) / count, index++, !k, count);
+    bar = bars[i + 1] ?? bar + length;
+  }
+  return (beats.list = list);
+}
+// How many beats each bar has, by the time signatures.
+function barCounts({ meters, division }, bars) {
+  const counts = [];
+  for (let i = 0, tick = 0; counts.length < bars; ) {
+    while (meters[i + 1]?.tick <= tick) i++;
+    counts.push(meters[i].beats);
+    tick += (division * 4 * meters[i].beats) / meters[i].unit;
+  }
+  return counts;
+}
+// The song's beats heard between two times of the audio clock, over the loop's turn too.
+function beatsBetween(from, until) {
+  const found = [];
+  const { loop, rate } = st.anchor;
+  let at = Math.max(st.ctx.currentTime, st.anchor.at);
+  let t = position();
+  while (at < until) {
+    const end = loop && t < loop.b ? loop.b : Infinity;
+    for (const beat of songBeats()) {
+      if (beat.at < t || beat.at >= end) continue;
+      const when = at + (beat.at - t) / rate;
+      if (when >= until) break;
+      if (when >= from) found.push({ ...beat, when });
+    }
+    at += (end - t) / rate;
+    t = loop.a;
+  }
+  return found;
+}
+
+function click(when, first) {
+  const m = st.metro;
+  const o = st.ctx.createOscillator();
+  const g = st.ctx.createGain();
+  o.frequency.value = first ? 1760 : 1175;
+  g.gain.setValueAtTime(first ? 0.9 : 0.55, when);
+  g.gain.exponentialRampToValueAtTime(0.001, when + 0.05);
+  o.connect(g).connect(st.clicks);
+  o.start(when);
+  o.stop(when + 0.06);
+  const flash = setTimeout(() => m.on && flashBpm(first), Math.max(0, (when - st.ctx.currentTime) * 1000));
+  m.clicks = [...m.clicks.filter((c) => c.when > st.ctx.currentTime), { when, g, flash }];
+  m.last = when;
+}
+// While the song plays, on its beats; else at a steady tempo.
 function metroTick() {
   const m = st.metro;
   if (!m.on || !st.ctx) return;
-  const ahead = st.ctx.currentTime + 0.12;
-  while (m.next < ahead) {
-    const first = m.accent && m.beat % m.beats === 0;
-    const o = st.ctx.createOscillator();
-    const g = st.ctx.createGain();
-    o.frequency.value = first ? 1760 : 1175;
-    g.gain.setValueAtTime(first ? 0.9 : 0.55, m.next);
-    g.gain.exponentialRampToValueAtTime(0.001, m.next + 0.05);
-    o.connect(g).connect(st.clicks);
-    o.start(m.next);
-    o.stop(m.next + 0.06);
-    setTimeout(() => m.on && flashBpm(first), Math.max(0, (m.next - st.ctx.currentTime) * 1000));
-    m.beat++;
-    m.next += 60 / tempo();
+  const now = st.ctx.currentTime;
+  const until = now + 0.12;
+  if (st.playing && songBeats()) {
+    for (const beat of beatsBetween(Math.max(now, m.last + 0.05), until)) click(beat.when, m.accent && (m.beats === beat.count ? beat.start : beat.index % m.beats === 0));
+    m.beat = 0;
+    return;
   }
+  for (let when = Math.max(now, m.last + 60 / tempo()); when < until; when += 60 / tempo()) click(when, m.accent && m.beat++ % m.beats === 0);
+}
+// The song's place, speed or loop changed: the clicks ahead are taken back and scheduled again.
+function metroAgain() {
+  const m = st.metro;
+  if (!m.on || !st.ctx) return;
+  const now = st.playing ? st.anchor.at : st.ctx.currentTime;
+  for (const c of m.clicks) {
+    if (c.when <= now) continue;
+    c.g.disconnect();
+    clearTimeout(c.flash);
+    m.last = Math.min(m.last, c.when - 60 / tempo());
+  }
+  m.clicks = m.clicks.filter((c) => c.when <= now);
+  metroTick();
 }
 
 // The clicks are scheduled ahead on the audio clock, from a timer that runs
@@ -2085,8 +2173,7 @@ async function metroToggle() {
   await wakeAudio();
   const m = st.metro;
   m.on = !m.on;
-  m.beat = 0;
-  m.next = st.ctx.currentTime + 0.05;
+  m.beat = m.last = 0;
   clearInterval(metroTimer);
   if (m.on) {
     metroTick();
@@ -2095,13 +2182,14 @@ async function metroToggle() {
   render();
 }
 
-// The tempo heard: the song's tempo, scaled with the speed when following it.
-const tempo = () => st.metro.bpm * (st.metro.follow ? st.rate : 1);
+// The tempo heard: the one shown, at the song's speed.
+const tempo = () => st.metro.bpm * st.rate;
 
 // `found`: the tempo is the song's own (read from its MIDI file or score,
 // or heard in it), not the user's: it gives way to one they set.
 function setBpm(v, found = false) {
-  if (found) st.bpmFound = v > 0 ? clamp(Math.round(v), 30, 300) : 0; // the song's own: Tempo goes back to it
+  if (found) st.bpmFound = v > 0 ? clamp(Math.round(v), 30, 300) : 0; // the song's own: the metronome goes back to it
+  if (found) st.metro.beats = fileBeats() ?? store.get("beats", 4);
   if (found && !(v > 0)) v = store.get("bpm", 120); // none found
   if (found && st.bpmMine) return render();
   st.metro.bpm = clamp(Math.round(v), 30, 300);
@@ -2114,6 +2202,11 @@ function setBpm(v, found = false) {
   }
   render();
 }
+// The beats in a bar that a file says.
+const fileBeats = () => {
+  const meter = paper()?.source.meters[0];
+  return meter && !meter.guessed ? meter.beats : null;
+};
 // A tempo heard may count half or double the beat one taps along to: it is
 // folded into 50 to 200. One written in a file is taken as it is.
 function heardTempo(v) {
@@ -2141,8 +2234,8 @@ function tap() {
   st.metro.taps = taps.slice(-6);
   if (taps.length >= 2) {
     const gaps = taps.slice(1).map((t, i) => t - taps[i]);
-    // Taps follow the song as heard: undo the speed when the click follows it.
-    setBpm(60000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length) / (st.metro.follow ? st.rate : 1));
+    // Taps follow the song as heard: undo the speed.
+    setBpm(60000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length) / st.rate);
   }
 }
 
@@ -2256,8 +2349,6 @@ function render() {
   $("bpm").classList.toggle("changed", !!st.bpmFound && st.metro.bpm !== st.bpmFound);
   $("metroOn").setAttribute("aria-pressed", String(m.on));
   $("bpmVal").textContent = m.bpm;
-  $("bpmCap").textContent = m.follow && st.rate !== 1 ? `plays ${Math.round(tempo())}` : "Tempo";
-  $("follow").setAttribute("aria-pressed", String(m.follow));
   for (const b of $("meters").children) b.setAttribute("aria-pressed", String(m.beats === +b.dataset.beats));
   for (const b of $("presets").children) b.setAttribute("aria-pressed", String(Math.abs(st.rate - b.dataset.rate) < 1e-6));
   // The chips of the compact dock: each segment's value, and which is open.
@@ -2638,17 +2729,11 @@ function setBeats(b) {
   store.set("beats", b);
   render();
 }
-function toggleFollow() {
-  st.metro.follow = !st.metro.follow;
-  store.set("metroFollow", st.metro.follow);
-  render();
-}
 on("metroOn", metroToggle);
 on("bpmDown", () => setBpm(st.metro.bpm - 1));
 on("bpmUp", () => setBpm(st.metro.bpm + 1));
 on("tap", tap);
 $("meters").addEventListener("click", (e) => e.target.dataset.beats && setBeats(+e.target.dataset.beats));
-on("follow", toggleFollow);
 // A click on a changed label puts it back: the original key, the song's own tempo.
 on("semiReset", () => ((st.cents = 0), setSemis(0)));
 on("bpmReset", () => {
