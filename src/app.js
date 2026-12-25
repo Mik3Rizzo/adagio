@@ -65,8 +65,8 @@ const ACTIONS = {
   zoomIn: ["+", () => zoom(1.6)],
   fitSong: ["f", () => fitSong()],
   fitLoop: ["g", () => fitLoop()],
-  setA: ["a", () => setA()],
-  setB: ["b", () => setB()],
+  setA: ["a", () => setEdge("a")],
+  setB: ["b", () => setEdge("b")],
   loop: ["l", () => toggleLoop()],
   loopBack: ["PageUp", () => moveLoop(-1)],
   loopFwd: ["PageDown", () => moveLoop(1)],
@@ -1114,28 +1114,29 @@ function drawWaveLayer(c, w, h, color) {
   drawMarks(c, w, h, xAt);
 }
 const TAG = 16; // a letter's width
-// Where the loop's edges are, and the left of their letters. `at`: a time's x.
+// The loop's edges, the one alone too while the other isn't set: its letter, its x and the
+// left of the letter. `at`: a time's x.
 function loopTags(at) {
-  const x1 = at(st.loop.a);
-  const x2 = at(st.loop.b);
-  const narrow = x2 - x1 < 2 * TAG + 2; // no room inside: the letters go either side
-  return { x1, x2, tags: [["A", narrow ? x1 - TAG : x1], ["B", narrow ? x2 : x2 - TAG]] };
+  const { a, b } = st.loop;
+  const narrow = loopReady() && at(b) - at(a) < 2 * TAG + 2; // no room inside: the letters go either side
+  const tags = [];
+  if (a !== null) tags.push(["A", at(a), at(a) - (narrow ? TAG : 0)]);
+  if (b !== null) tags.push(["B", at(b), at(b) - (narrow ? 0 : TAG)]);
+  return tags;
 }
 // The loop's edges, over the waveform, with their letters on the times.
 function drawEdges(c, h, at) {
-  if (!loopReady()) return;
   const tag = TAG;
-  const { x1, x2, tags } = loopTags(at);
+  const tags = loopTags(at);
   c.fillStyle = colors.panel2;
-  for (const [, x] of tags) c.fillRect(x, 0, tag, RULER); // no time shows through a pale tag
+  for (const [, , x] of tags) c.fillRect(x, 0, tag, RULER); // no time shows through a pale tag
   c.globalAlpha = st.loop.on ? 1 : 0.45;
   c.fillStyle = colors["loop-edge"];
-  c.fillRect(Math.round(x1) - 1, 0, 2, h);
-  c.fillRect(Math.round(x2) - 1, 0, 2, h);
+  for (const [, x] of tags) c.fillRect(Math.round(x) - 1, 0, 2, h);
   c.font = "bold 11px system-ui, sans-serif";
   c.textBaseline = "middle";
   c.textAlign = "center";
-  for (const [letter, x] of tags) {
+  for (const [letter, , x] of tags) {
     c.fillStyle = colors["loop-edge"];
     c.beginPath();
     c.roundRect(x, 2, tag, RULER - 4, 4);
@@ -1668,10 +1669,10 @@ wave.addEventListener("dblclick", (e) => {
 function edgeAt(e) {
   if (!loopReady()) return null;
   const x = e.offsetX;
-  const { x1, x2, tags } = loopTags(xAt);
-  const letter = e.offsetY < RULER && tags.find(([, left]) => x >= left && x <= left + TAG);
+  const tags = loopTags(xAt);
+  const letter = e.offsetY < RULER && tags.find(([, , left]) => x >= left && x <= left + TAG);
   if (letter) return letter[0].toLowerCase();
-  const [a, b] = [Math.abs(x1 - x), Math.abs(x2 - x)];
+  const [a, b] = tags.map(([, at]) => Math.abs(at - x));
   return Math.min(a, b) < 8 ? (a <= b ? "a" : "b") : null;
 }
 
@@ -1721,7 +1722,7 @@ wave.addEventListener("pointermove", (e) => {
   const t = clamp(tAt(x + drag.off), 0, st.duration);
   if (drag.edge) st.loop[drag.edge] = t;
   else if (!drag.mark) st.loop = { a: Math.min(drag.t, t), b: Math.max(drag.t, t), on: true };
-  if (st.loop.a > st.loop.b) {
+  if (st.loop.b !== null && st.loop.a > st.loop.b) {
     [st.loop.a, st.loop.b] = [st.loop.b, st.loop.a];
     if (drag.edge) drag.edge = drag.edge === "a" ? "b" : "a";
   }
@@ -2515,8 +2516,8 @@ function moreMenu(view = "main") {
           hasHands() ? `<div class="line">Hands <div>${[["both", "Both"], ["L", "Left"], ["R", "Right"]].map(([id, label]) => `<button data-hands="${id}" aria-pressed="${st.hands === id}">${label}</button>`).join("")}</div></div>` : "",
           // How many notes to find: only where they are heard, not read from a file.
           st.score || st.midi ? "" : `<label class="line sense" title="How readily notes are found in the recording">Note sensitivity <span><small>${LEVELS.find((l) => l.id === st.level).label}</small><input type="range" class="dots" min="0" max="${LEVELS.length - 1}" step="1" value="${LEVELS.findIndex((l) => l.id === st.level)}"></span></label>`,
-          loopReady() || st.marks.length ? `<h3>Loop and markers</h3>` : "",
-          loopReady() ? `<button data-act="clearLoop">Clear the loop</button>` : "",
+          loopTags(xAt).length || st.marks.length ? `<h3>Loop and markers</h3>` : "",
+          loopTags(xAt).length ? `<button data-act="clearLoop">Clear the loop</button>` : "",
           st.marks.length ? `<button data-act="clearMarks">Clear the markers</button>` : "",
           navigator.requestMIDIAccess ? `<button class="sw" role="switch" data-act="keysIn" aria-checked="${st.keysIn}" title="Play along on a MIDI keyboard: its keys light up here and sound as a grand piano${st.keysIn ? `. ${text(keysState())}` : ""}"><span>MIDI keyboard${(st.keysIn && keysState()) || keysName ? `<br><small class="ver">${text((st.keysIn && keysState()) || keysName)}</small>` : ""}</span><i></i></button>` : "",
           `<h3>Save</h3>`,
@@ -2640,11 +2641,11 @@ const setRate = (r) => ((st.rate = clamp(Math.round(r * 100) / 100, 0.05, 2)), r
 const setSemis = (v) => ((st.semis = clamp(v, -12, 12)), retune());
 const setCents = (v) => ((st.cents = clamp(v, -50, 50)), retune());
 // The bar line nearest a time, where the song has bars: the loop is set by them.
-function barNear(t, after = -Infinity) {
+function barNear(t, after = -Infinity, before = Infinity) {
   if (!st.bars.length || t < st.bars[0] - 1 || t > st.bars.at(-1) + 1) return t; // outside the score
   let best = t;
   let gap = Infinity;
-  for (const bar of st.bars) if (bar > after && Math.abs(bar - t) < gap) [best, gap] = [bar, Math.abs(bar - t)];
+  for (const bar of st.bars) if (bar > after && bar < before && Math.abs(bar - t) < gap) [best, gap] = [bar, Math.abs(bar - t)];
   return best;
 }
 // The loop moved along: by a bar where the song has bars, else by its length.
@@ -2665,20 +2666,29 @@ function moveLoop(way) {
   retune();
   seek(a);
 }
-function setA() {
-  st.loop.a = barNear(position());
-  if (st.loop.b !== null && st.loop.b <= st.loop.a) st.loop.b = null;
+// A ("a") or B ("b") put at the play head. The two may come in either order: the earlier is A.
+// With both set, one put past the other begins another loop, and waits for its other end.
+function setEdge(edge) {
+  const t = position();
+  const { a, b, on } = st.loop;
+  const whole = loopReady();
+  const other = whole && (edge === "a" ? t >= b : t <= a) ? null : edge === "a" ? b : a;
+  if (other === null) st.loop = { a: null, b: null, on: true, [edge]: barNear(t) };
+  else {
+    const first = t < other || (t === other && edge === "a");
+    const at = first ? barNear(t, -Infinity, other) : barNear(t, other);
+    if (at === other) return noLoop();
+    st.loop = { a: first ? at : other, b: first ? other : at, on: !whole || edge === "b" || on };
+  }
   retune();
 }
-function setB() {
-  if (st.loop.a === null || position() <= st.loop.a) return;
-  const t = barNear(position(), st.loop.a);
-  st.loop.b = t;
-  st.loop.on = true;
-  retune();
+// Why there is no loop to turn on, and how to make one.
+function noLoop() {
+  const button = [$("loopOn"), $("loopChip")].find((el) => el.getClientRects().length);
+  openPop(button, "<p>No loop yet: drag along the waveform, or press A where it starts and B where it ends.</p>", () => {});
 }
 function toggleLoop() {
-  if (!loopReady()) return;
+  if (!loopReady()) return noLoop();
   st.loop.on = !st.loop.on;
   retune();
 }
@@ -2723,8 +2733,8 @@ on("addMidi", () => pick(".mid,.midi,.musicxml,.mxl,.xml,.gp,.gp3,.gp4,.gp5,.gpx
 $("file").addEventListener("change", (e) => e.target.files[0] && picked(e.target.files[0]));
 on("play", togglePlay);
 on("toStart", () => seek(looping() ? st.loop.a : 0));
-on("setA", setA);
-on("setB", setB);
+on("setA", () => setEdge("a"));
+on("setB", () => setEdge("b"));
 on("loopOn", toggleLoop);
 on("speedDown", () => setRate(st.rate - 0.01));
 on("speedUp", () => setRate(st.rate + 0.01));
