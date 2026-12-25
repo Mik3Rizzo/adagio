@@ -410,6 +410,10 @@ async function openMenu() {
 // first one. Their notes then go the way a MIDI file's do.
 const SHEET = /\.(musicxml|mxl|xml|gp|gp3|gp4|gp5|gpx)$/i;
 let sheets = null;
+const loadSheets = async () =>
+  (sheets ??= await import("./sheet.js").catch((error) => {
+    throw Object.assign(error, { why: "what reads scores couldn't be loaded. Check the connection and try again" });
+  }));
 // What is written of the song: { source, own, views, file }. `source`: its
 // notes and their time; `own`: the instruments they are for; `file`: the
 // score file read, if it came from one.
@@ -451,7 +455,7 @@ function shows(id) {
 const sheetOn = () => shows("sheet") && !!page();
 // A MIDI or score file's notes and bars, and of a score file what is drawn.
 async function companion(raw, name) {
-  let read = SHEET.test(name) ? (sheets ??= await import("./sheet.js")).readSheet(raw) : null;
+  let read = SHEET.test(name) ? (await loadSheets()).readSheet(raw) : null;
   const { notes, bars, division, meters, bpm } = readMidi(read ? read.midi : raw);
   read?.mark(notes);
   giveHands(notes);
@@ -473,7 +477,7 @@ function giveHands(notes) {
 }
 // Notes on a grid written as a score, to draw: null when they aren't on it.
 async function pageOf(notes, division, meters, bpm) {
-  sheets ??= await import("./sheet.js");
+  await loadSheets();
   const page = { source: { notes, division, meters, bpm }, own: ownOf(notes), views: {} };
   return viewOf(page, page.own) && page;
 }
@@ -493,7 +497,7 @@ async function steady(notes, tempos) {
 const isCompanion = async (file) => SHEET.test(file.name) || isMidi(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
 // A file opened is the song, whatever its kind. `beside`: the companion file
 // to open with it, when it is a recording.
-const openFile = (file, beside = null) => file && (tour.leave(), busy(`Opening ${file.name}\u2026`, () => readFile(file, beside)));
+const openFile = (file, beside = null) => file && (tour.leave(), closePop(), busy(`Opening ${file.name}\u2026`, () => readFile(file, beside)));
 // Files dropped together: a recording and its companion go together.
 async function openFiles(files) {
   if (files.length < 2) return openFile(files[0]);
@@ -502,7 +506,17 @@ async function openFiles(files) {
   const beside = files.find((_, i) => companions[i]);
   return song ? openFile(song, beside) : openFile(beside);
 }
-const unread = (name, why = "it can't be read") => openPop($("open"), `<p>${text(name)}: ${why}.</p>`, () => {});
+const unread = (name, why) => openPop($("open"), `<p>${text(name)}: ${why}.</p>`, () => {});
+// Why a file could not be read, by its name: as the song, or as a `companion`.
+function whyNot(name, error, companion = false) {
+  if (error.why) return error.why;
+  const kind = /\.\w+$/.exec(name)?.[0].toLowerCase();
+  const notes = SHEET.test(name) || /^\.midi?$/.test(kind);
+  if (companion && !notes) return "it can't be a companion. Choose a MIDI, MusicXML or Guitar Pro file";
+  if (notes) return "it seems damaged";
+  if (SONGS.split(",").includes(kind)) return "it seems damaged, or this browser can't play its format. MP3 and WAV always work";
+  return "this kind of file can't be opened. Choose a song (MP3, WAV, FLAC, M4A, OGG), a MIDI file or a score (MusicXML, Guitar Pro)";
+}
 let opens = 0; // the songs opened so far: only the last one chosen is shown
 // Answers false when the file can't be opened: the song before it stays.
 // `keep`: it goes among the recent songs.
@@ -542,7 +556,7 @@ async function readFile(file, beside, keep = true) {
   } catch (error) {
     console.warn(error);
     if (late()) return true;
-    if (keep || !beside) unread(file.name); // the demo's score plays in place of its recording
+    if (keep || !beside) unread(file.name, whyNot(file.name, error)); // the demo's score plays in place of its recording
     return false;
   }
 }
@@ -557,7 +571,7 @@ async function addCompanion(name, bytes) {
     if (hash) kept.put("midis", hash, { name, bytes });
   } catch (error) {
     console.warn(error);
-    if (st.key === key) unread(name);
+    if (st.key === key) unread(name, whyNot(name, error, true));
   }
 }
 
@@ -715,7 +729,7 @@ const openDemo = (wait = 20000) =>
     // Without its recording (offline, or a slow line) the score plays alone.
     const [page, song] = await Promise.all([get("demo/canon.musicxml", 60000), get(DEMO, wait)].map((p) => p.catch((error) => console.warn(error))));
     if (mine !== opens) return false;
-    if (!page) return unread("Canon in D"), false;
+    if (!page) return unread("Canon in D", "it couldn't be downloaded. Check the connection and try again"), false;
     return (song && (await readFile(song, page, false))) || readFile(page, null, false);
   });
 
@@ -842,6 +856,7 @@ function onMidi({ data }) {
 }
 // The names of the keyboards heard, or why there are none.
 const keysState = () => (!midiAccess ? "" : [...midiAccess.inputs.values()].map((input) => input.name).join(", ") || "None connected");
+let keysRefused = false; // the browser said no, the last time it was asked
 let keysName = store.get("keysName", ""); // the keyboard last heard: named in the menu while it is off too
 // A keyboard is gone, unplugged or turned off: no key's release will come from it any
 // more, and the context it kept awake may sleep.
@@ -859,7 +874,9 @@ async function listenKeys(on) {
   }
   try {
     midiAccess = await navigator.requestMIDIAccess();
+    keysRefused = false;
   } catch {
+    keysRefused = true;
     return void store.set("keysIn", (st.keysIn = false)); // refused
   }
   const bind = (e) => {
@@ -2511,6 +2528,7 @@ const ABOUT = `<div class="about"><div class="hero"><div class="name"><h2>${$("b
 <p class="dim">Copyright (C) 2026 Michele Rizzo, under GNU AGPL 3.0.</p>
 <p class="dim built">Built on Signalsmith Stretch, Basic Pitch, ONNX Runtime Web, alphaTab, Bravura, Libre Bodoni and the Salamander Grand Piano. Demo recording by Lee Galloway.</p></div>`;
 function moreMenu(view = "main") {
+  const keys = (st.keysIn && keysState()) || (keysRefused ? "The browser refused it: allow MIDI in the site's settings" : keysName); // under the MIDI keyboard's switch
   const html =
     view === "about"
       ? `<button data-back>‹ Back</button>${ABOUT}<hr><h2 data-news>What's new in ${VERSION}</h2><div class="cols">${newsHtml()}</div>`
@@ -2528,7 +2546,7 @@ function moreMenu(view = "main") {
           loopTags(xAt).length || st.marks.length ? `<h3>Loop and markers</h3>` : "",
           loopTags(xAt).length ? `<button data-act="clearLoop">Clear the loop</button>` : "",
           st.marks.length ? `<button data-act="clearMarks">Clear the markers</button>` : "",
-          navigator.requestMIDIAccess ? `<button class="sw" role="switch" data-act="keysIn" aria-checked="${st.keysIn}" title="Play along on a MIDI keyboard: its keys light up here and sound as a grand piano${st.keysIn ? `. ${text(keysState())}` : ""}"><span>MIDI keyboard${(st.keysIn && keysState()) || keysName ? `<br><small class="ver">${text((st.keysIn && keysState()) || keysName)}</small>` : ""}</span><i></i></button>` : "",
+          navigator.requestMIDIAccess ? `<button class="sw" role="switch" data-act="keysIn" aria-checked="${st.keysIn}" title="Play along on a MIDI keyboard: its keys light up here and sound as a grand piano${st.keysIn ? `. ${text(keysState())}` : ""}"><span>MIDI keyboard${keys ? `<br><small class="ver">${text(keys)}</small>` : ""}</span><i></i></button>` : "",
           `<h3>Save</h3>`,
           st.notes.length ? `<button data-act="midi">Notes, as MIDI</button>` : "",
           page()?.xml ? `<button data-act="xml">Sheet, as MusicXML</button>` : "",

@@ -60,6 +60,12 @@ try {
   document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("learnote:theme")) ?? "system";
   localStorage.getItem("learnote:welcomed") || document.documentElement.classList.add("first");
 } catch {}
+// One of the app's files didn't load: it can't start, and says so in place of the splash's wait.
+function notLoaded() {
+  document.documentElement.classList.add("first");
+  document.querySelector("#splash i").classList.add("hidden");
+  document.getElementById("notLoaded").classList.remove("hidden");
+}
 </script>
 </head>
 <body>
@@ -475,6 +481,7 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 #splash[open]{display:grid;place-content:center;justify-items:center}
 #splash svg{width:104px;height:88px}
 #splash h1{margin:4px 0 0;font:italic 500 64px/1 "Libre Bodoni",Georgia,serif}
+#splash #notLoaded p{margin:0 0 16px;font:inherit;color:inherit}#notLoaded button{background:var(--accent);color:var(--accent-ink);padding:0 20px;font-weight:600}
 #splash p{margin:14px 0 32px;color:var(--muted);font:italic 500 21px/1.3 "Libre Bodoni",Georgia,serif}
 /* The tour: a light veil over all but what a stop is about, which stays as it is (its path is drawn by tour.js); what is under it can still be used. */
 #veil{position:fixed;inset:0;z-index:15;width:100%;height:100%;pointer-events:none;fill:light-dark(rgba(20,23,28,.18),rgba(0,0,0,.4))}
@@ -514,9 +521,10 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
   <h1>adagio</h1>
   <p>Slow it down. Loop it. Learn it.</p>
   <i></i>
+  <div id="notLoaded" class="hidden" role="alert"><p>Adagio could not be loaded. Check the connection.</p><button onclick="location.reload()">Try again</button></div>
 </dialog>
 
-<script type="module" src="src/app.js"></script>
+<script type="module" src="src/app.js" onerror="notLoaded()"></script>
 <!-- Counts visits on Vercel, which serves this file; nowhere else is it there. -->
 <script defer src="/_vercel/insights/script.js"></script>
 </body>
