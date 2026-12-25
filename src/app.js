@@ -1708,33 +1708,43 @@ const pinchAt = () => {
   const [x1, x2] = fingers.values();
   return { mid: (x1 + x2) / 2, gap: Math.max(20, Math.abs(x1 - x2)) };
 };
-wave.addEventListener("pointerdown", (e) => {
-  if (!st.duration || e.button) return;
-  wave.setPointerCapture(e.pointerId);
-  if (e.pointerType === "touch") fingers.set(e.pointerId, e.offsetX);
-  if (fingers.size > 1) {
-    if (drag?.moved) (st.loop = drag.loop), render();
-    drag = null;
-    if (fingers.size > 2) return;
+// A finger down and moved: they answer whether it is one of a pinch.
+const waveX = (e) => e.clientX - wave.getBoundingClientRect().left;
+function fingerDown(e) {
+  if (e.pointerType === "touch" && st.duration) fingers.set(e.pointerId, waveX(e));
+  if (fingers.size < 2) return false;
+  if (drag?.moved) (st.loop = drag.loop), render();
+  drag = null;
+  if (fingers.size === 2) {
     const { mid, gap } = pinchAt();
     pinch = { t: tAt(mid), gap, pps: st.view.pps };
     st.follow = false;
-    return showTip(null, "");
+    showTip(null, "");
   }
+  return true;
+}
+function fingerMove(e) {
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, waveX(e));
+  if (!pinch) return false;
+  if (fingers.size === 2) {
+    const { mid, gap } = pinchAt();
+    const pps = clamp((pinch.pps * gap) / pinch.gap, minPps(), 4000);
+    setView(pinch.t - mid / pps, pps);
+  }
+  return true;
+}
+wave.addEventListener("pointerdown", (e) => {
+  if (!st.duration || e.button) return;
+  wave.setPointerCapture(e.pointerId);
+  if (fingerDown(e)) return;
   const x = e.offsetX;
   const edge = edgeAt(e);
   // `off`: from the pointer to the edge held, kept along the way.
   drag = { x, t: tAt(x), edge, off: edge ? xAt(st.loop[edge]) - x : 0, mark: markAt(e), moved: false, loop: { ...st.loop } };
 });
 wave.addEventListener("pointermove", (e) => {
+  if (fingerMove(e)) return;
   const x = e.offsetX;
-  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, x);
-  if (pinch) {
-    if (fingers.size !== 2) return;
-    const { mid, gap } = pinchAt();
-    const pps = clamp((pinch.pps * gap) / pinch.gap, minPps(), 4000);
-    return setView(pinch.t - mid / pps, pps);
-  }
   if (!drag) {
     wave.style.cursor = edgeAt(e) ? "ew-resize" : e.offsetY < RULER ? "pointer" : "text";
     showTip(e, st.duration ? fmt(clamp(tAt(x), 0, st.duration)) : "");
@@ -1756,6 +1766,9 @@ function lift(e) {
   fingers.delete(e.pointerId);
   if (!fingers.size) pinch = null;
 }
+// The waveform's tools lie over it: a finger on them pinches with one beside them.
+const tools = document.querySelector(".zoom");
+for (const [name, fn] of [["pointerdown", fingerDown], ["pointermove", fingerMove], ["pointerup", lift], ["pointercancel", lift]]) tools.addEventListener(name, fn);
 wave.addEventListener("pointercancel", (e) => {
   lift(e);
   if (drag?.moved) (st.loop = drag.loop), render();

@@ -186,7 +186,7 @@ main:has(#roll:hover,#badge:hover,.eye[data-show=roll]:is(:hover,:focus-visible)
 #badge .i{width:14px;height:14px}
 #badge:not(.warn) .i{display:none}
 /* Zoom and markers: a small pill like the dock's, in the waveform's bottom right corner, seen like the eyes only while the mouse is there. */
-.zoom{flex:none;align-self:flex-end;position:relative;right:8px;height:30px;margin:-42px 0 4px;display:flex;gap:2px;background:var(--dock);border-radius:15px;padding:2px}
+.zoom{flex:none;align-self:flex-end;position:relative;right:8px;height:30px;margin:-42px 0 4px;display:flex;gap:2px;background:var(--dock);border-radius:15px;padding:2px;touch-action:none}
 /* No waveform: the strip has the times and the play head; the pill goes with the waveform. */
 main:has(#wave.hidden) #over{height:56px}
 main:has(#wave.hidden) .zoom{display:none}
