@@ -1,6 +1,7 @@
 # UI
 - Colour roles: blue (`--accent`) the player and the user; teal (`--accent2`) only the right hand; coral (`--accent3`) only the left; a guitar's notes blue; amber (`--warn`) only the notes' badge; greys for reference points.
 - Menus (`openPop`): the focus goes in (the first entry only when opened by a key, never a Remove) and back to the button; while one is open its own keys work and the player's shortcuts wait, but for a shortcut being changed (`capturing`), which the page reads. Drawn again after a choice, the focus stays on the entry with the same `data-*`. The press that closes one does nothing else on the canvases and the sheet. A popover with no entries is a notice: any key closes it and does its work.
+- Shortcuts: Tab, Enter and Escape are never one (`NOT_KEYS`); a slider in focus keeps only the keys that move it.
 - Theme: `data-theme` on the root (system, light, dark), chosen in a menu section of its own (user ruling), kept as `theme` and set in the head of `index.html` before the first paint; `readColors` follows it for the canvases, the sheet and `theme-color`.
 - Light theme (user rulings): panels and toolbars stand clearly apart from the page, blue, teal and coral as soft as in the dark one. `--accent` is also text on white: no lighter than 4.5:1. `--inset` is the page's own grey, so a well on the page itself uses `--panel`.
 - Occasional things go in the menu, opened by the logo button (`#brand`), but the support link is beside the logo (user ruling); no extra text on screen.

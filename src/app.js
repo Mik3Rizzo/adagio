@@ -100,7 +100,8 @@ const KEY_ROWS = [
 ];
 const defaultKeys = () => Object.fromEntries(Object.entries(ACTIONS).map(([id, [key]]) => [id, key]));
 let keymap = defaultKeys();
-for (const [id, key] of Object.entries(store.get("keys", {}))) if (id in keymap && typeof key === "string") keymap[id] = key;
+const NOT_KEYS = /^(Shift\+)?(Tab|Enter|Escape)$/; // never a shortcut: they move among the controls and press them
+for (const [id, key] of Object.entries(store.get("keys", {}))) if (id in keymap && typeof key === "string") keymap[id] = NOT_KEYS.test(key) ? "" : key;
 let capturing = null; // the shortcut waiting for its new key, in the menu
 const keyName = (e) => {
   const named = e.key === " " || e.key.length > 1;
@@ -2841,6 +2842,7 @@ function setVolume(v) {
   applyVolume();
 }
 $("volume").addEventListener("input", (e) => setVolume(+e.target.value));
+$("volume").addEventListener("change", (e) => byKey || e.target.blur()); // moved with the mouse: the arrows are the player's again
 on("mix", () => {
   const rows = [["song", "Song"], ["keys", "MIDI keyboard"], ["metro", "Metronome"]];
   // The whole volume first: a narrow header has no room for its slider.
@@ -2878,15 +2880,16 @@ for (const id of ["speedDown", "speedUp", "centDown", "centUp", "bpmDown", "bpmU
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (capturing) {
-    // The menu is waiting for a shortcut's new key; Escape leaves it as it was.
+    // The menu is waiting for a shortcut's new key; Escape, Tab and Enter leave it as it was.
     if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
     e.preventDefault();
-    if (e.key !== "Escape") bindKey(capturing, keyName(e));
+    if (!NOT_KEYS.test(e.key)) bindKey(capturing, keyName(e));
     capturing = null;
     render();
     return moreMenu("keys");
   }
-  if (e.target.closest("input, select")) return;
+  const field = e.target.closest("input, select");
+  if (field && !(field.type === "range" && !/^(Arrow|Page|Home|End)/.test(e.key))) return; // a slider keeps only the keys that move it
   const idOf = (key) => Object.keys(keymap).find((id) => keymap[id] === key);
   // "=" is "+" without Shift on many keyboards.
   const id = idOf(keyName(e)) ?? (e.key === "=" ? idOf("+") : undefined);
