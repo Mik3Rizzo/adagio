@@ -287,9 +287,13 @@ function position(at = st.ctx?.currentTime) {
   return clamp(t, 0, st.duration);
 }
 
+let coming = null; // the play asked for that waits for the audio: a pause meanwhile calls it off
 async function play() {
   if (!st.buffer) return;
+  const mine = (coming = {});
   await wakeAudio();
+  if (coming !== mine) return;
+  coming = null;
   let from = st.pos >= st.duration - 0.05 ? 0 : st.pos;
   if (looping() && (from < st.loop.a || from >= st.loop.b)) from = st.loop.a;
   st.pos = from;
@@ -300,6 +304,7 @@ async function play() {
 }
 
 function pause() {
+  coming = null;
   if (!st.playing) return;
   st.pos = position();
   st.playing = false;
@@ -1982,14 +1987,15 @@ async function setSource(source) {
 // (a placed score's, or one hand of a MIDI song's).
 const loadSound = () => busy(st.source === "midi" || st.midi ? "Preparing the notes' sound\u2026" : "Loading the recording\u2026", makeSound);
 async function makeSound() {
-  const playing = st.playing;
+  const playing = st.playing || !!coming;
   pause();
+  const mine = (coming = playing ? {} : null);
   const made = st.source === "midi" || (st.midi && st.notes.length < st.all.length);
   // A placed score's notes keep `ring` in the score's own time: left out.
   st.buffer = made ? (st.sounds[`${st.hands}|${partOf(st.own)}`] ??= tones(st.midi ? st.notes : st.notes.map(({ pitch, start, end, amplitude }) => ({ pitch, start, end, amplitude })), st.duration)) : st.song;
   renderNotes();
   await loadIntoStretch();
-  if (playing) play();
+  if (mine && coming === mine) play();
 }
 $("source").addEventListener("click", (e) => e.target.dataset.source && setSource(e.target.dataset.source));
 
