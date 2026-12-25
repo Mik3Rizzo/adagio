@@ -306,11 +306,13 @@ export function moveCursor(tick, hands = shown?.hands ?? "both") {
   shown.tick = tick;
   if (hands !== shown.hands) shown.at = null; // coloured again for these hands
   shown.hands = hands;
+  if (tick === null && shown.row) showRow(shown.api.boundsLookup?.staffSystems[0]); // before the first note
   const found = tick === null ? null : shown.page.lookup.findBeat(shown.tracks, Math.max(0, (tick + shown.page.slack) * shown.page.scale - shown.page.shift));
   const beat = found?.beat ?? null;
   if (beat === shown.at) return;
   const bounds = beat && shown.api.boundsLookup?.findBeat(beat);
   if (!bounds) {
+    shown.at = null;
     return unlight();
   }
   shown.at = beat;
