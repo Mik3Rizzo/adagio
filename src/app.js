@@ -1099,14 +1099,19 @@ function drawWaveLayer(c, w, h, color) {
   drawEdges(c, h, xAt);
   drawMarks(c, w, h, xAt);
 }
-// The loop's edges, over the waveform, with their letters on the times. `at`: a time's x.
-function drawEdges(c, h, at) {
-  if (!loopReady()) return;
+const TAG = 16; // a letter's width
+// Where the loop's edges are, and the left of their letters. `at`: a time's x.
+function loopTags(at) {
   const x1 = at(st.loop.a);
   const x2 = at(st.loop.b);
-  const tag = 16;
-  const narrow = x2 - x1 < 2 * tag + 2; // no room inside: the letters go either side
-  const tags = [["A", narrow ? x1 - tag : x1], ["B", narrow ? x2 : x2 - tag]];
+  const narrow = x2 - x1 < 2 * TAG + 2; // no room inside: the letters go either side
+  return { x1, x2, tags: [["A", narrow ? x1 - TAG : x1], ["B", narrow ? x2 : x2 - TAG]] };
+}
+// The loop's edges, over the waveform, with their letters on the times.
+function drawEdges(c, h, at) {
+  if (!loopReady()) return;
+  const tag = TAG;
+  const { x1, x2, tags } = loopTags(at);
   c.fillStyle = colors.panel2;
   for (const [, x] of tags) c.fillRect(x, 0, tag, RULER); // no time shows through a pale tag
   c.globalAlpha = st.loop.on ? 1 : 0.45;
@@ -1645,26 +1650,61 @@ wave.addEventListener("dblclick", (e) => {
   toggleMark(t, markAt(e) || markHere(t));
 });
 
+// The edge of the loop under the pointer, "a" or "b": its letter on the ruler, or near its line.
+function edgeAt(e) {
+  if (!loopReady()) return null;
+  const x = e.offsetX;
+  const { x1, x2, tags } = loopTags(xAt);
+  const letter = e.offsetY < RULER && tags.find(([, left]) => x >= left && x <= left + TAG);
+  if (letter) return letter[0].toLowerCase();
+  const [a, b] = [Math.abs(x1 - x), Math.abs(x2 - x)];
+  return Math.min(a, b) < 8 ? (a <= b ? "a" : "b") : null;
+}
+
 let drag = null;
+// Two fingers zoom and move the view, the loop as it was when the first went down; one
+// finger left of the two does nothing.
+const fingers = new Map(); // pointer id: x
+let pinch = null; // { t, gap, pps }: the time between the two fingers, how far apart they were, the zoom then
+const pinchAt = () => {
+  const [x1, x2] = fingers.values();
+  return { mid: (x1 + x2) / 2, gap: Math.max(20, Math.abs(x1 - x2)) };
+};
 wave.addEventListener("pointerdown", (e) => {
   if (!st.duration || e.button) return;
   wave.setPointerCapture(e.pointerId);
+  if (e.pointerType === "touch") fingers.set(e.pointerId, e.offsetX);
+  if (fingers.size > 1) {
+    if (drag?.moved) (st.loop = drag.loop), render();
+    drag = null;
+    if (fingers.size > 2) return;
+    const { mid, gap } = pinchAt();
+    pinch = { t: tAt(mid), gap, pps: st.view.pps };
+    st.follow = false;
+    return showTip(null, "");
+  }
   const x = e.offsetX;
-  const edge = loopReady() && [["a", st.loop.a], ["b", st.loop.b]].find(([, t]) => Math.abs(xAt(t) - x) < 8);
-  const mark = markAt(e);
-  drag = { x, t: tAt(x), edge: edge ? edge[0] : null, mark, moved: false };
+  const edge = edgeAt(e);
+  // `off`: from the pointer to the edge held, kept along the way.
+  drag = { x, t: tAt(x), edge, off: edge ? xAt(st.loop[edge]) - x : 0, mark: markAt(e), moved: false, loop: { ...st.loop } };
 });
 wave.addEventListener("pointermove", (e) => {
   const x = e.offsetX;
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, x);
+  if (pinch) {
+    if (fingers.size !== 2) return;
+    const { mid, gap } = pinchAt();
+    const pps = clamp((pinch.pps * gap) / pinch.gap, minPps(), 4000);
+    return setView(pinch.t - mid / pps, pps);
+  }
   if (!drag) {
-    const nearEdge = loopReady() && Math.min(Math.abs(xAt(st.loop.a) - x), Math.abs(xAt(st.loop.b) - x)) < 8;
-    wave.style.cursor = nearEdge ? "ew-resize" : e.offsetY < RULER ? "pointer" : "text";
+    wave.style.cursor = edgeAt(e) ? "ew-resize" : e.offsetY < RULER ? "pointer" : "text";
     showTip(e, st.duration ? fmt(clamp(tAt(x), 0, st.duration)) : "");
     return;
   }
   if (Math.abs(x - drag.x) > 4) drag.moved = true;
   if (!drag.moved) return;
-  const t = clamp(tAt(x), 0, st.duration);
+  const t = clamp(tAt(x + drag.off), 0, st.duration);
   if (drag.edge) st.loop[drag.edge] = t;
   else if (!drag.mark) st.loop = { a: Math.min(drag.t, t), b: Math.max(drag.t, t), on: true };
   if (st.loop.a > st.loop.b) {
@@ -1674,7 +1714,17 @@ wave.addEventListener("pointermove", (e) => {
   showTip(e, loopReady() ? `${fmt(st.loop.a)} – ${fmt(st.loop.b)}  (${(st.loop.b - st.loop.a).toFixed(2)} s)` : "");
   render();
 });
-wave.addEventListener("pointerup", () => {
+function lift(e) {
+  fingers.delete(e.pointerId);
+  if (!fingers.size) pinch = null;
+}
+wave.addEventListener("pointercancel", (e) => {
+  lift(e);
+  if (drag?.moved) (st.loop = drag.loop), render();
+  drag = null;
+});
+wave.addEventListener("pointerup", (e) => {
+  lift(e);
   if (!drag) return;
   if (!drag.moved) seek(drag.mark ? drag.mark.t : drag.t);
   else {

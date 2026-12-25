@@ -20,6 +20,7 @@
 - `#veil` (user ruling): a slight dim over all, and a stop's `lit` elements left as they are, never brightened, cut out in their own shapes, with no outline: only `#halo` marks where to press, a thin line breathing slowly. The roll is lit where its notes matter.
 - A tour card's "or" line must be another way to do what its title says to do; once that is done, it says something else or nothing (`did`).
 - The halo fades and doesn't move, through `animate()`, so it shows with reduced motion too: it is the explanation. A drag on the waveform doesn't snap to bars, A and B do (`barNear`).
+- Waveform: the loop's letters are handles as well as its lines (`edgeAt`), before a marker under them; two fingers zoom and move the view, and the loop goes back to what it was when the first went down.
 - Frames run only while playing or once after a change (`draw` schedules `tick`); seldom-changing layers are cached (`layer`).
 - A key goes dark `restrike()` before it is struck again.
 - `vendor/LibreBodoni-Italic.woff2` holds only the letters of "adagio".
