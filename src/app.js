@@ -1934,7 +1934,7 @@ function setPart(part) {
 }
 const PARTS = { piano: "Piano", tab: "Guitar", both: "Both" }; // both: only where the song has both
 $("part").addEventListener("click", () => {
-  const html = Object.entries(PARTS).filter(([id]) => id !== "both" || st.own === "both").map(([id, label]) => `<button role="menuitemradio" data-part="${id}" aria-checked="${partOf(st.own) === id}">${$("part").querySelector({ piano: ".p", tab: ".g" }[id] ?? "none")?.outerHTML ?? '<i class="i"></i>'}<span>${label}</span><svg class="i tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>`);
+  const html = Object.entries(PARTS).filter(([id]) => id !== "both" || st.own === "both").map(([id, label]) => `<button role="radio" data-part="${id}" aria-checked="${partOf(st.own) === id}">${$("part").querySelector({ piano: ".p", tab: ".g" }[id] ?? "none")?.outerHTML ?? '<i class="i"></i>'}<span>${label}</span><svg class="i tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>`);
   openPop($("part"), html.join(""), (d) => (closePop(), setPart(d.part)), "small");
 });
 
@@ -2244,13 +2244,18 @@ function render() {
 
 const pop = $("pop");
 let popAnchor = null;
+let byKey = false; // the last thing pressed was a key
+for (const press of ["keydown", "pointerdown"]) addEventListener(press, () => (byKey = press === "keydown"), true);
+const popItems = () => [...pop.querySelectorAll("button, a[href], input")];
 // `wide`: the same panel under its button, made wider for reading.
 function openPop(anchor, html, onPick, wide = false) {
+  const was = pop.contains(document.activeElement) && JSON.stringify(document.activeElement.dataset); // drawn again: the entry the focus is on
   pop.classList.toggle("wide", wide === true);
   pop.classList.toggle("small", wide === "small");
   popAnchor?.removeAttribute("aria-expanded");
   popAnchor = anchor;
   anchor.setAttribute("aria-expanded", "true");
+  pop.setAttribute("aria-label", anchor.getAttribute("aria-label") ?? anchor.title);
   pop.innerHTML = html;
   pop.classList.remove("hidden");
   const r = anchor.getBoundingClientRect();
@@ -2263,17 +2268,39 @@ function openPop(anchor, html, onPick, wide = false) {
     const item = e.target.closest("button");
     if (item) onPick(item.dataset, item);
   };
-  setTimeout(() => document.addEventListener("pointerdown", closePop, { once: true, capture: true }));
+  const items = popItems();
+  ((was && items.find((item) => JSON.stringify(item.dataset) === was)) || (byKey && items.find((item) => !item.dataset.drop)) || pop).focus({ preventScroll: true });
 }
-function closePop(e) {
-  if (e && pop.contains(e.target)) return document.addEventListener("pointerdown", closePop, { once: true, capture: true });
+function closePop() {
+  const inside = pop.contains(document.activeElement);
   pop.classList.add("hidden");
   popAnchor?.removeAttribute("aria-expanded");
+  if (inside) popAnchor?.focus({ preventScroll: true });
   capturing = null;
-  // Closed by its own button: the click that follows must not open it again.
-  const anchor = popAnchor;
-  if (e && anchor?.contains(e.target)) document.addEventListener("click", (c) => anchor.contains(c.target) && c.stopPropagation(), { once: true, capture: true });
 }
+// A press elsewhere closes it; on its own button, the click that follows must not open it again.
+document.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (pop.classList.contains("hidden") || pop.contains(e.target)) return;
+    closePop();
+    if (popAnchor.contains(e.target)) document.addEventListener("click", (c) => popAnchor.contains(c.target) && c.stopPropagation(), { once: true, capture: true });
+  },
+  true,
+);
+// Its keys: the arrows, Home and End move among the entries, Tab stays among them, Escape
+// closes it; the player's shortcuts wait. (A shortcut's new key goes on to the page.)
+pop.addEventListener("keydown", (e) => {
+  if (capturing) return;
+  e.stopPropagation();
+  if (e.key === "Escape") return closePop();
+  const items = popItems();
+  const at = items.indexOf(document.activeElement);
+  const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1, Tab: e.shiftKey ? Math.max(at, 0) - 1 : at + 1 }[e.key];
+  if (to === undefined || !items.length) return;
+  e.preventDefault();
+  items.at(to % items.length).focus();
+});
 
 const METERS = [2, 3, 4, 6];
 const meterName = (b) => (b === 6 ? "6/8" : b + "/4");
