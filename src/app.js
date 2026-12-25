@@ -438,7 +438,16 @@ function viewOf(paper, part) {
     }
   return views[part];
 }
-const sheetOn = () => st.sheet && !!page();
+// A window too low for all the panels (a phone held sideways, a page zoomed in) shows one,
+// large: the one last asked for (`front`), else the sheet; the others stay a press away.
+const low = matchMedia("(max-height:560px)");
+let front = null; // "wave", "sheet" or "roll"
+function shows(id) {
+  if (!low.matches) return st[id];
+  const one = front ?? (st.sheet ? "sheet" : "roll");
+  return id === (one === "sheet" && !page() ? "roll" : one);
+}
+const sheetOn = () => shows("sheet") && !!page();
 // A MIDI or score file's notes and bars, and of a score file what is drawn.
 async function companion(raw, name) {
   let read = SHEET.test(name) ? (sheets ??= await import("./sheet.js")).readSheet(raw) : null;
@@ -1522,8 +1531,8 @@ let overKey = null;
 function drawOver(now) {
   const { c, w, h, fresh } = size(over);
   const v1 = tAt(viewWidth());
-  const top = st.wave ? 0 : RULER;
-  const head = st.wave || !st.duration ? -1 : Math.round((now / st.duration) * w);
+  const top = shows("wave") ? 0 : RULER;
+  const head = !top || !st.duration ? -1 : Math.round((now / st.duration) * w);
   const key = `${w}|${h}|${themeVersion}|${songVersion}|${st.view.start}|${v1}|${st.loop.a}|${st.loop.b}|${st.loop.on}|${top}|${head}|${top ? st.marks.map((m) => m.t + (m.label ?? "")).join() : ""}`;
   if (key === overKey && !fresh) return;
   overKey = key;
@@ -1612,7 +1621,7 @@ function tick() {
     } else if (st.follow) keepInView(now);
   }
   // The falling notes may move faster than the waveform's play head.
-  const falling = st.roll && st.rollDir === "h" ? fallPps(fallGeometry().hit) : 0;
+  const falling = shows("roll") && st.rollDir === "h" ? fallPps(fallGeometry().hit) : 0;
   const head = Math.round(now * Math.max(st.view.pps, falling) * (devicePixelRatio || 1));
   if (dirty || head !== paintedHead) {
     dirty = false;
@@ -1765,7 +1774,7 @@ const overTime = (e) => {
 };
 over.addEventListener("pointerdown", (e) => {
   if (!st.duration || e.button) return;
-  overDrag = { x: e.offsetX, times: !st.wave && e.offsetY < RULER, moved: false };
+  overDrag = { x: e.offsetX, times: !shows("wave") && e.offsetY < RULER, moved: false };
   over.setPointerCapture(e.pointerId);
   overDrag.times ? seek(overTime(e)) : overSeek(e);
 });
@@ -1776,7 +1785,7 @@ over.addEventListener("pointermove", (e) => {
   else if (overDrag.moved) seek((e.offsetX / over.clientWidth) * st.duration);
 });
 over.addEventListener("pointerup", (e) => {
-  if (overDrag && !st.wave && !overDrag.times && !overDrag.moved) seek(overTime(e));
+  if (overDrag && !shows("wave") && !overDrag.times && !overDrag.moved) seek(overTime(e));
   overDrag = false;
 });
 
@@ -1995,10 +2004,15 @@ $("part").addEventListener("click", () => {
 
 // A panel hidden or shown: "wave", "sheet" or "roll".
 function showPanel(id) {
-  st[id] = !st[id];
-  store.set(id, st[id]);
+  if (low.matches) front = !shows(id) ? id : id === "sheet" ? "roll" : page() ? "sheet" : id === "roll" ? "wave" : "roll";
+  else {
+    st[id] = !st[id];
+    store.set(id, st[id]);
+  }
   renderNotes();
 }
+low.addEventListener("change", renderNotes);
+addEventListener("resize", () => sheets?.fit());
 $("view").addEventListener("click", (e) => {
   const eye = e.target.closest("[data-show]");
   if (eye) showPanel(eye.dataset.show);
@@ -2279,7 +2293,7 @@ function renderNotes() {
   const el = $("notesState");
   const busy = st.notesState === "loading" || st.notesState === "finding";
   const [label, reason, warn] = busy || st.notesState === "idle" ? [] : aboutNotes();
-  $("badge").classList.toggle("hidden", !label || !st.roll);
+  $("badge").classList.toggle("hidden", !label || !shows("roll"));
   $("badge").classList.toggle("warn", !!warn);
   $("badge").lastChild.textContent = label ?? "";
   $("badge").title = reason ?? "";
@@ -2309,12 +2323,12 @@ function renderNotes() {
   for (const eye of document.querySelectorAll(".eye")) {
     const { show } = eye.dataset;
     eye.classList.toggle("hidden", show === "sheet" && !page());
-    eye.setAttribute("aria-pressed", String(st[show]));
-    eye.title = `${st[show] ? "Hide" : "Show"} the ${eye.textContent.toLowerCase()}`;
+    eye.setAttribute("aria-pressed", String(shows(show)));
+    eye.title = `${shows(show) ? "Hide" : "Show"} the ${eye.textContent.toLowerCase()}`;
     eye.setAttribute("aria-label", eye.title);
   }
-  roll.classList.toggle("hidden", !st.roll);
-  wave.classList.toggle("hidden", !st.wave);
+  roll.classList.toggle("hidden", !shows("roll"));
+  wave.classList.toggle("hidden", !shows("wave"));
   $("sheet").classList.toggle("hidden", !sheetOn());
   renderSheet();
   draw();
@@ -2497,7 +2511,7 @@ function moreMenu(view = "main") {
         ).join("")}</div><hr><button data-act="keysReset">Back to the default keys</button>`
       : [
           `<h3>View</h3>`,
-          st.roll ? `<div class="line">Roll <div><button data-roll="v" title="Keys on the left, time across" aria-pressed="${st.rollDir === "v"}">Sideways</button><button data-roll="h" title="Notes fall onto the keys" aria-pressed="${st.rollDir === "h"}">Falling</button></div></div>` : "",
+          shows("roll") ? `<div class="line">Roll <div><button data-roll="v" title="Keys on the left, time across" aria-pressed="${st.rollDir === "v"}">Sideways</button><button data-roll="h" title="Notes fall onto the keys" aria-pressed="${st.rollDir === "h"}">Falling</button></div></div>` : "",
           hasHands() ? `<div class="line">Hands <div>${[["both", "Both"], ["L", "Left"], ["R", "Right"]].map(([id, label]) => `<button data-hands="${id}" aria-pressed="${st.hands === id}">${label}</button>`).join("")}</div></div>` : "",
           // How many notes to find: only where they are heard, not read from a file.
           st.score || st.midi ? "" : `<label class="line sense" title="How readily notes are found in the recording">Note sensitivity <span><small>${LEVELS.find((l) => l.id === st.level).label}</small><input type="range" class="dots" min="0" max="${LEVELS.length - 1}" step="1" value="${LEVELS.findIndex((l) => l.id === st.level)}"></span></label>`,
@@ -2560,8 +2574,8 @@ function playGhost(now) {
 // while its notes, and so its bars, aren't found yet.
 const passage = () => (st.bars.length > 2 ? { a: st.bars[0], b: st.bars[2] } : { a: 0.3, b: 8.9 });
 // `loop`: the passage is looped; `near`: only shown close. `start`: from its start, or the
-// song's. `still`: from the start, not playing. `rest`: all as it was, and not playing.
-function scene({ rate = 1, loop = false, near = false, start = false, still = false, rest = false }) {
+// song's. `panel`: the one shown where there is room for one. `still`: from the start, not playing. `rest`: all as it was, and not playing.
+function scene({ rate = 1, loop = false, near = false, start = false, still = false, rest = false, panel = null }) {
   if (still || rest) pause();
   closePop();
   sheet = null; // the dock's open panel
@@ -2572,6 +2586,8 @@ function scene({ rate = 1, loop = false, near = false, start = false, still = fa
   retune();
   const part = rest ? before.part : "piano";
   if (part !== st.part) setPart(part);
+  front = panel;
+  renderNotes();
   loop || near ? fitTo(a, b) : fitSong();
   if (start || still || rest) seek(looping() ? st.loop.a : 0);
   if (!still && !rest && !st.playing && audible()) play();
@@ -2597,6 +2613,8 @@ const audible = () => navigator.userActivation?.hasBeenActive ?? true;
 const tour = makeTour({
   state: () => ({ finding: st.notesState === "loading" || st.notesState === "finding", playing: st.playing, rate: st.rate, looping: looping(), part: st.part, midi: !!navigator.requestMIDIAccess, keyboard: keyboard(), demo: ghost }),
   scene,
+  // In a low window a stop's scene brings up its panel.
+  reach: (panel) => low.matches && !!panel && (panel !== "sheet" || !!page()),
   dragging,
   key: (id) => keymap[id] && keyLabel(keymap[id]),
   enter: () => (before = { rate: st.rate, loop: st.loop, part: st.part }),

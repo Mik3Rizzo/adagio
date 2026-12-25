@@ -114,6 +114,13 @@ header{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,540px
 @media(max-width:600px){.pick .i{display:none}.pick button{padding:0 9px}}
 @media(max-width:430px){#brand .chev{display:none}.vol button{width:36px;min-width:0}.hright{gap:2px}.pick button{padding:0 6px}.combo{padding:0 5px 0 8px;gap:4px}}
 @media(max-width:760px){header{grid-template-columns:1fr auto}.songbox{order:5;grid-column:1/-1;margin-left:calc(var(--gap) - 14px)}}
+/* A low window: one row, whatever its width. */
+@media(max-height:560px){
+  header{padding:4px var(--gap) 4px 14px;grid-template-columns:max-content minmax(0,1fr) max-content;gap:8px}
+  .songbox{order:0;grid-column:auto;margin-left:0;height:36px}
+  .songbox button{height:28px}
+}
+@media(max-height:560px) and (max-width:900px){#kinds,#brand .chev{display:none}}
 </style>
 <header>
   <div class="brand"><button id="brand" title="Menu" aria-label="Menu" aria-haspopup="dialog"><svg viewBox="2.4 5 24 20" aria-hidden="true"><path fill-rule="evenodd" d="M18.36 12.23A7.4 5.6-22 1 0 4.64 17.77 7.4 5.6-22 1 0 18.36 12.23ZM15.76 11.68A5.4 2.5-38 1 0 7.24 18.32 5.4 2.5-38 1 0 15.76 11.68Z" fill="currentColor"/><path d="M17.4 13.9V19.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="22.6" cy="13.6" r="1.9" fill="var(--accent)"/><circle cx="22.6" cy="19.8" r="1.9" fill="var(--accent)"/></svg><span>adagio</span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button><a id="support" href="https://ko-fi.com/michelerizzo" target="_blank" rel="noopener" title="Support Adagio" aria-label="Support Adagio"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h13v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM16 9h2a3 3 0 0 1 0 6h-2"/><path d="M9.5 10.9c-.9-1.3-2.9-.6-2.9 1 0 1.5 2.9 3.4 2.9 3.4s2.9-1.9 2.9-3.4c0-1.6-2-2.3-2.9-1z" fill="currentColor" stroke="none"/></svg></a></div>
@@ -144,7 +151,7 @@ main{--wave:clamp(92px,19vh,156px);flex:1;display:flex;flex-direction:column;gap
 #wave{flex:0 0 var(--wave);min-height:0;margin-bottom:-4px;display:block;width:100%;border-radius:14px 14px 8px 8px;touch-action:none;cursor:text}
 main:has(#roll.hidden) #wave{flex:1}
 /* The sheet music, a card like the roll, in the app's colours, above it; the notes playing take their hand's colour. */
-#sheet{flex:0 1 auto;height:170px;min-height:120px;padding-right:30px;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;position:relative;background:var(--roll);border-radius:14px;cursor:pointer}
+#sheet{flex:0 1 auto;height:170px;min-height:120px;padding-right:30px;overflow:hidden;position:relative;background:var(--roll);border-radius:14px;cursor:pointer}
 #busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.35);font-weight:600;max-width:80%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #busy i,#splash i{flex:none;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -178,6 +185,13 @@ main:has(#wave.hidden) .zoom{display:none}
 @media(hover:hover){
   .zoom{opacity:0;transition:opacity .12s}
   main:has(#wave:hover,#over:hover,.zoom:hover) .zoom,.zoom:has(:focus-visible){opacity:1}
+}
+/* A low window has room for one large panel (see `shows` in app.js): the strip in place of the waveform, a lower header. */
+@media(max-height:560px){
+  main{gap:4px;margin-top:0}
+  main:has(#roll.hidden) #sheet{flex:1 1 0;min-height:0;height:auto!important}
+  main:has(#wave.hidden) #over{height:40px;flex:none}
+  main:has(#roll.hidden) #wave{min-height:80px}
 }
 .zoom button{min-height:26px;min-width:26px;padding:0;border-radius:50%}
 .zoom button:hover{background:var(--strip)}
@@ -351,6 +365,7 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
   .dock #play{margin:-4px 2px}
   .time{padding:0 2px}
 }
+@media(max-height:560px){footer{--seg:44px;--b:36px;--play:50px;padding:6px var(--gap)}.dock #play{margin:-3px 4px}}
 </style>
 <footer aria-label="Controls">
   <div class="dock">

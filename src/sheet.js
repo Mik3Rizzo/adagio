@@ -148,7 +148,7 @@ function moveFrets(staff, beats, notes, by) {
   }
 }
 
-let shown = null; // { page, el, api, lit, stems, at, hands }
+let shown = null; // { page, el, api, lit, stems, at, hands, need, tries }
 // The thin upright lines of a drawn line of music: stems among them.
 const uprights = new WeakMap();
 function thin(svg) {
@@ -189,7 +189,7 @@ function unlight() {
  */
 export function showSheet(el, page, onBeat, look, by = 0) {
   const key = look.ink + look.muted + by;
-  if (shown?.page === page && shown.key === key) return;
+  if (shown?.page === page && shown.key === key) return fit();
   hideSheet();
   transpose(page.score, by);
   const paper = document.createElement("div");
@@ -204,9 +204,10 @@ export function showSheet(el, page, onBeat, look, by = 0) {
     steady(rows);
     showRow(rows[0]);
     moveCursor(shown.tick);
+    resize();
   });
   api.renderScore(page.score, page.tracks);
-  shown = { page, el, api, lit, stems: [], key, tracks: new Set(page.tracks), at: null, row: null, tick: null };
+  shown = { page, el, api, lit, stems: [], key, tracks: new Set(page.tracks), at: null, row: null, tick: null, need: 0, tries: 0 };
 }
 
 /** Takes the drawn score away. */
@@ -239,7 +240,30 @@ function steady(rows) {
   if (!below) return;
   const paper = shown.el.firstElementChild;
   paper.style.padding = `${Math.ceil(above)}px 0 ${Math.ceil(below)}px`; // the first and last lines can be scrolled to their level
-  shown.el.style.height = `${Math.ceil(above + below)}px`;
+  shown.need = Math.ceil(above + below);
+  shown.el.style.height = `${Math.ceil(shown.need / shown.api.settings.display.scale)}px`; // what it takes at full size: it gets less where there is less
+}
+
+// Where the panel has less room than a line needs, the sheet is drawn smaller, down to
+// SMALLEST. Its lines then break elsewhere, so it may take more than once.
+const SMALLEST = 0.6;
+function resize() {
+  const { api, need, el } = shown;
+  const { display } = api.settings;
+  const room = el.clientHeight;
+  const scale = Math.min(1, Math.max(SMALLEST, Math.floor(((display.scale * room) / need) * 50) / 50));
+  if (!need || !room || shown.tries > 3 || (need > room + 1 ? scale >= display.scale : scale < display.scale + 0.06)) return;
+  shown.tries++;
+  display.scale = scale;
+  api.updateSettings();
+  // (Not from inside the drawing before it: alphaTab would leave that one's lines in place.)
+  setTimeout(() => shown?.api === api && api.render());
+}
+/** Fits the sheet to its panel, whose height may have changed. */
+export function fit() {
+  if (!shown) return;
+  shown.tries = 0;
+  resize();
 }
 
 // The panel shows only the line being played (the first before the music starts): the

@@ -22,7 +22,7 @@ const STOPS = [
   {
     at: ["#roll"],
     lit: "#roll, #play",
-    scene: { still: true },
+    scene: { panel: "roll", still: true },
     press: ["#play"],
     done: ({ playing }) => playing,
     say: ({ did, finding }) => (!did ? "Press Play to hear the song" : finding ? "The notes fill in as they are found" : "The notes light up as they play"),
@@ -31,7 +31,7 @@ const STOPS = [
   {
     at: ["#speedSeg.sheet .body", "#speedSeg .panel"],
     lit: "#roll, #speedSeg .panel, #speedSeg.sheet .body",
-    scene: {},
+    scene: { panel: "roll" },
     press: ["#speedChip", "#presets [data-rate='0.5']"],
     done: ({ rate }) => rate < 1,
     say: ({ did }) => (did ? "Slower, at the same pitch" : "Press 50 for half the speed"),
@@ -40,7 +40,7 @@ const STOPS = [
   {
     at: ["#wave"],
     lit: "#wave, #setA, #setB, #loopOn, #loopChip",
-    scene: { rate: 0.5, near: true, start: true },
+    scene: { panel: "wave", rate: 0.5, near: true, start: true },
     drag: true,
     done: ({ looping }) => looping,
     say: ({ did }) => (did ? "It repeats until you know it" : "Drag to loop the hard part"),
@@ -49,7 +49,7 @@ const STOPS = [
   {
     at: ["#sheet"],
     lit: "#sheet, #part",
-    scene: { rate: 0.5, loop: true },
+    scene: { panel: "sheet", rate: 0.5, loop: true },
     press: ["#part", "#pop [data-part=tab]"],
     done: ({ part }) => part === "tab",
     say: ({ did }) => (did ? "The same song, as tablature" : "Choose Guitar to read tablature"),
@@ -57,7 +57,7 @@ const STOPS = [
   {
     at: ["#roll"],
     lit: "#roll",
-    scene: { rate: 0.5, loop: true },
+    scene: { panel: "roll", rate: 0.5, loop: true },
     // Few have a keyboard at hand: a demo one can be attached, which plays by itself.
     press: ["#tour [data-act=demo]"],
     done: ({ demo, keyboard, keyed }) => demo || (keyboard && keyed),
@@ -330,7 +330,7 @@ export function makeTour(app) {
     app.welcomed();
     app.enter();
     asked = "";
-    stops = STOPS.filter(target);
+    stops = STOPS.filter((stop) => target(stop) || app.reach(stop.scene?.panel));
     go(0);
   }
 

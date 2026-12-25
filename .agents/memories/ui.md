@@ -9,6 +9,7 @@
 - Header: the instrument (`#part`) is a combo, never an icon for both; Song/MIDI (`#source`) always show their words (user rulings); under 600 px Song/MIDI lose their icons, the instrument keeps its own.
 - The notes and the keyboard are one piece: a 2 px straight separator, no inner corners. The waveform and the whole song's strip are 4 px apart with small corners where they meet; the strip has one radius all round (user rulings).
 - Panels are hidden and shown by a small eye on each (`.eye`, `showPanel`), seen, like the waveform's `.zoom` controls, only while the mouse is on the panel, not in the menu (user rulings); always there on touch: hidden, a thin bar with the name stays; the waveform's eye is in `.zoom` (user ruling) and, once hidden, on the strip that stays. `#sheet`'s right padding keeps alphaTab's credit clear of its eye.
+- A window under 560 px high (`low`) shows one large panel at a time (`shows`, `front`), whatever `st.wave`, `st.sheet` and `st.roll` say, which are kept for a taller one: ask `shows(id)`, never `st[id]`. A tour stop names its `panel`.
 - Dock: one pill, four segments, Play largest and central; 4 px between segments, inner radii 6 px, outer ends large (user ruling); panels open upward and the dock keeps its height.
 - Dock group names: Metronome, never Tempo (its + and - do not change the song); its chip shows an icon, the word does not fit.
 - Breakpoints: one row to 960 px, chips below; 820 px header loses its texts, 760 px puts the song box on its own row; 760 px loop controls behind one button.
