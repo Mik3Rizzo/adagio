@@ -5,7 +5,7 @@
 // move the hand least (the cheapest way through them all). Pure.
 
 export const TUNING = [64, 59, 55, 50, 45, 40]; // the open strings, the first the highest
-const TOP = 19; // the highest fret used
+export const TOP = 19; // the highest fret used
 const SPAN = 4; // frets the hand reaches across
 const FINGERS = 4;
 const KEEP = 12; // grips weighed for each chord
@@ -13,7 +13,7 @@ const MOVE = 0.6; // what moving the hand by a fret costs
 const HIGH = 0.15; // and each fret up the neck
 
 // Every way to hold these pitches at once, each on its own string.
-function grips(pitches) {
+function grips(pitches, tuning) {
   const found = [];
   const go = (i, held) => {
     if (i === pitches.length) {
@@ -25,7 +25,7 @@ function grips(pitches) {
       found.push({ held, low, cost: (high - low) / 2 + high * HIGH });
       return;
     }
-    TUNING.forEach((open, s) => {
+    tuning.forEach((open, s) => {
       const fret = pitches[i] - open;
       if (fret >= 0 && fret <= TOP && !held.some((h) => h.string === s + 1)) go(i + 1, [...held, { pitch: pitches[i], string: s + 1, fret }]);
     });
@@ -38,23 +38,24 @@ function grips(pitches) {
  * A grip for each chord. Notes outside the guitar's range move by octaves
  * into it; of a chord no hand can hold, inner notes are left out.
  * @param {number[][]} chords the pitches struck together, in order
+ * @param {number[]} [tuning] the open strings, the first the highest
  * @returns {{ pitch: number, string: number, fret: number }[][]} string 1 the highest
  */
-export function finger(chords) {
+export function finger(chords, tuning = TUNING) {
   const known = new Map(); // the same chord has the same grips
   const steps = chords.map((chord) => {
     const id = chord.join();
     if (known.has(id)) return known.get(id);
     const inRange = chord.map((p) => {
-      while (p < TUNING.at(-1)) p += 12;
-      while (p > TUNING[0] + TOP) p -= 12;
+      while (p < tuning.at(-1)) p += 12;
+      while (p > tuning[0] + TOP) p -= 12;
       return p;
     });
     const pitches = [...new Set(inRange)].sort((a, b) => a - b);
-    let ways = pitches.length <= TUNING.length ? grips(pitches) : [];
+    let ways = pitches.length <= tuning.length ? grips(pitches, tuning) : [];
     while (!ways.length && pitches.length > 1) {
       pitches.splice(pitches.length > 2 ? Math.floor(pitches.length / 2) : 0, 1);
-      if (pitches.length <= TUNING.length) ways = grips(pitches);
+      if (pitches.length <= tuning.length) ways = grips(pitches, tuning);
     }
     known.set(id, ways);
     return ways;

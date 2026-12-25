@@ -318,7 +318,10 @@ function seek(t) {
   draw();
 }
 
+let resheet = 0;
 function retune() {
+  clearTimeout(resheet);
+  resheet = setTimeout(() => (renderSheet(), draw()), 200); // drawn once for several presses
   if (st.playing) cue(position(st.ctx.currentTime + LEAD));
   saveSong();
   render();
@@ -2313,9 +2316,15 @@ function renderNotes() {
   roll.classList.toggle("hidden", !st.roll);
   wave.classList.toggle("hidden", !st.wave);
   $("sheet").classList.toggle("hidden", !sheetOn());
-  if (sheetOn()) sheets.showSheet($("sheet"), page(), (tick) => seek((st.all.find((n) => n.tick >= tick) ?? st.all.at(-1)).start), colors);
-  else sheets?.hideSheet();
+  renderSheet();
   draw();
+}
+// The sheet, in the key heard: moved with the pitch and, a companion written in another
+// key than its recording's, by what it was moved to match it.
+function renderSheet() {
+  if (!sheetOn()) return sheets?.hideSheet();
+  const by = (st.followPitch ? Math.round(semitones()) : 0) + (st.score && st.placed && !st.placed.poor ? st.placed.shift : 0);
+  sheets.showSheet($("sheet"), page(), (tick) => seek((st.all.find((n) => n.tick >= tick) ?? st.all.at(-1)).start), colors, by);
 }
 // How far the note finder has got, on its bar.
 function showProgress() {

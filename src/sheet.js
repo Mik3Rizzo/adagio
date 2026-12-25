@@ -5,6 +5,7 @@
 // recording, played and looped like any MIDI file's, and the app says where
 // the song is, to colour its notes.
 
+import { finger, TOP } from "./frets.js";
 import * as alphaTab from "https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.9.0/dist/alphaTab.min.mjs";
 
 // `look`: the app's colours, as CSS "rgb(r, g, b)", to draw the score in:
@@ -82,6 +83,71 @@ export function readSheet(bytes, division = 0) {
   return { score, players, tracks, midi: file.toBinary(), lookup: made.tickLookup, shift, scale, slack, mark };
 }
 
+const written = new WeakMap(); // each score moved: { by, keys, notes, staves }, what its file says and how far it is moved now
+// A key's sharps (flats below 0) so many semitones up, the way it has fewest of them.
+function keyBy(fifths, by) {
+  const k = (((fifths + by * 7) % 12) + 12) % 12;
+  return k > 6 ? k - 12 : k;
+}
+// Moves a read score by so many semitones from what its file says: the notes on their
+// staves, the key signatures, and the frets.
+function transpose(score, by) {
+  if (!written.has(score)) written.set(score, { by: 0, keys: new Map(), notes: new Map(), staves: new Map() });
+  const first = written.get(score);
+  if (first.by === by) return;
+  first.by = by;
+  const otherKey = by % 12 !== 0;
+  for (const staff of score.tracks.flatMap((track) => track.staves)) {
+    if (staff.isPercussion) continue;
+    const beats = [];
+    for (const bar of staff.bars) {
+      if (!first.keys.has(bar)) first.keys.set(bar, bar.keySignature);
+      const key = first.keys.get(bar);
+      bar.keySignature = otherKey ? keyBy(key, by) : key;
+      for (const voice of bar.voices) beats.push(...voice.beats.filter((beat) => beat.notes.length));
+    }
+    const notes = beats.flatMap((beat) => beat.notes);
+    for (const n of notes) {
+      if (!first.notes.has(n)) first.notes.set(n, { string: n.string, fret: n.fret, accidentalMode: n.accidentalMode, isVisible: n.isVisible });
+      Object.assign(n, first.notes.get(n));
+      if (otherKey) n.accidentalMode = alphaTab.model.NoteAccidentalMode.Default; // spelled for the new key
+    }
+    if (!staff.isStringed) {
+      if (!first.staves.has(staff)) first.staves.set(staff, staff.displayTranspositionPitch);
+      staff.displayTranspositionPitch = first.staves.get(staff) - by;
+    } else moveFrets(staff, beats, notes, by);
+  }
+}
+// On the same strings when every note has a fret there, else fingered again. (alphaTab
+// counts the strings from the lowest.)
+function moveFrets(staff, beats, notes, by) {
+  const top = notes.reduce((most, n) => Math.max(most, n.fret), TOP);
+  if (notes.every((n) => n.fret + by >= 0 && n.fret + by <= top)) for (const n of notes) n.fret += by;
+  else {
+    const { capo, tuning } = staff;
+    const open = tuning.map((pitch) => pitch + capo);
+    const pitch = (n) => open[tuning.length - n.string] + n.fret + by;
+    const held = finger(beats.map((beat) => beat.notes.map(pitch)), open);
+    beats.forEach((beat, i) => {
+      const free = [...held[i]];
+      const places = beat.notes.map((n) => {
+        const at = free.findIndex((h) => (h.pitch - pitch(n)) % 12 === 0);
+        return at < 0 ? null : free.splice(at, 1)[0];
+      });
+      beat.notes.forEach((n, k) => {
+        if (places[k]) [n.string, n.fret] = [tuning.length + 1 - places[k].string, places[k].fret];
+        else n.isVisible = false; // no hand can hold it with the others
+      });
+    });
+  }
+  for (const beat of beats) {
+    const byString = beat.notes.toSorted((a, b) => a.string - b.string);
+    [beat.minStringNote, beat.maxStringNote] = [byString[0], byString.at(-1)];
+    beat.noteStringLookup.clear();
+    for (const n of byString) beat.noteStringLookup.set(n.string, n);
+  }
+}
+
 let shown = null; // { page, el, api, lit, stems, at, hands }
 // The thin upright lines of a drawn line of music: stems among them.
 const uprights = new WeakMap();
@@ -114,16 +180,18 @@ function unlight() {
 }
 
 /**
- * Draws a read score in `el` (once: again only for another score), with a
+ * Draws a read score in `el` (once: again only for another score or key), with a
  * colour on the notes sounding. A click on a beat calls `onBeat` with its tick.
  * @param {HTMLElement} el @param {ReturnType<typeof readSheet>} page
  * @param {(tick: number) => void} onBeat
  * @param {{ ink: string, muted: string }} look the colours to draw it in
+ * @param {number} by the semitones it is moved by from what is written
  */
-export function showSheet(el, page, onBeat, look) {
-  const key = look.ink + look.muted;
+export function showSheet(el, page, onBeat, look, by = 0) {
+  const key = look.ink + look.muted + by;
   if (shown?.page === page && shown.key === key) return;
   hideSheet();
+  transpose(page.score, by);
   const paper = document.createElement("div");
   const lit = document.createElement("style"); // colours the notes sounding
   el.replaceChildren(paper, lit);
