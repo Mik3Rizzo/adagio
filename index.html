@@ -306,7 +306,7 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 .dock .ab.set{color:var(--loop-edge)}
 /* Smaller windows: the same dock in one row, tighter in two steps; then
    (it no longer fits) pitch, tempo and speed are chips showing only their
-   label (the metronome's icon) and value, still in one row with the player, whose A, B and loop
+   label and value, still in one row with the player, whose A, B and loop
    switch go behind one loop button on a narrow window. A chip opens its controls in a panel as wide as the dock,
    above it. */
 .chip,#loopChip{display:none}
@@ -369,11 +369,13 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
   .seg.sheet .srow{flex-wrap:wrap}.seg.sheet .srow .inset{flex-basis:190px}
   .dock .seg.sheet .inset button{flex:1 1 0;width:auto;min-width:22px}
 }
+@media(max-width:660px){.chip .cap .u{display:none}}
 @media(max-width:480px){
   footer{--play:54px;--b:32px}
   .chip .cap{font-size:10px;letter-spacing:0}
   .chip::before,.chip::after{display:none}
-  .dock .chip{min-width:0;padding:0}
+  .seg:not(.player){min-width:max-content}
+  .dock .chip{min-width:0;padding:0 1px}
   .chip .v .u{display:none}
   .player .panel{padding:0 3px}
   .dock #play{margin:-4px 2px}
@@ -397,7 +399,7 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
     </section>
     <section class="seg" id="metroSeg" aria-label="Metronome">
       <div class="panel">
-        <button class="chip" id="metroChip" aria-expanded="false" title="Metronome: show its controls" aria-label="Metronome: show its controls"><svg class="i" viewBox="0 0 24 24"><path d="M9 3h6l4 18H5zM12 15l5-8M7.5 15h9"/></svg><span class="v num"><span></span><small class="u">bpm</small></span></button>
+        <button class="chip" id="metroChip" aria-expanded="false" title="Metronome: show its controls" aria-label="Metronome: show its controls"><span class="cap">Metro<span class="u">nome</span></span><span class="v num"><span></span><small class="u">bpm</small></span></button>
         <div class="body">
           <div class="adv">
             <div class="arow"><span class="cap">Beats</span><div class="inset" id="meters"></div></div>
