@@ -2443,26 +2443,34 @@ function closePop() {
   if (inside) popAnchor?.focus({ preventScroll: true });
   capturing = null;
 }
-// A press elsewhere closes it; on its own button, the click that follows must not open it again.
+// A press elsewhere closes it, and does nothing else on its own button, which would open it
+// again, or on the song's views, which would move the song. A notice's button does its work.
+let spent = null; // where that press was: its click doesn't count either
 document.addEventListener(
   "pointerdown",
   (e) => {
+    spent = null;
     if (pop.classList.contains("hidden") || pop.contains(e.target)) return;
+    const view = e.target.closest("canvas, #sheet");
+    if (view) (e.stopPropagation(), e.preventDefault()); // (prevented: no mousedown, which the sheet hears)
+    spent = view ?? (popItems().length && popAnchor.contains(e.target) ? popAnchor : null);
     closePop();
-    if (popAnchor.contains(e.target)) document.addEventListener("click", (c) => popAnchor.contains(c.target) && c.stopPropagation(), { once: true, capture: true });
   },
   true,
 );
+document.addEventListener("click", (e) => e.detail && spent?.contains(e.target) && e.stopPropagation(), true);
 // Its keys: the arrows, Home and End move among the entries, Tab stays among them, Escape
-// closes it; the player's shortcuts wait. (A shortcut's new key goes on to the page.)
+// closes it; the player's shortcuts wait. (A shortcut's new key goes on to the page.) A notice,
+// with no entries, is closed by any key, which does its work.
 pop.addEventListener("keydown", (e) => {
   if (capturing) return;
-  e.stopPropagation();
-  if (e.key === "Escape") return closePop();
   const items = popItems();
+  if (!items.length && !["Escape", "Enter"].includes(e.key)) return closePop();
+  e.stopPropagation();
+  if (e.key === "Escape" || !items.length) return e.preventDefault(), closePop();
   const at = items.indexOf(document.activeElement);
   const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1, Tab: e.shiftKey ? Math.max(at, 0) - 1 : at + 1 }[e.key];
-  if (to === undefined || !items.length) return;
+  if (to === undefined) return;
   e.preventDefault();
   items.at(to % items.length).focus();
 });
