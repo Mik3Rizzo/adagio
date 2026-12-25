@@ -149,9 +149,11 @@ main{--wave:clamp(92px,19vh,156px);flex:1;display:flex;flex-direction:column;gap
 @media(max-height:900px){body:has(#part[data-now=both]) main:not(:has(#sheet.hidden)){--wave:76px}}
 /* The waveform and the whole song under it nearly touch, with small corners where they meet. */
 #wave{flex:0 0 var(--wave);min-height:0;margin-bottom:-4px;display:block;width:100%;border-radius:14px 14px 8px 8px;touch-action:none;cursor:text}
-main:has(#roll.hidden) #wave{flex:1}
+main:has(#roll.hidden):has(#sheet.hidden) #wave{flex:1}
 /* The sheet music, a card like the roll, in the app's colours, above it; the notes playing take their hand's colour. */
 #sheet{flex:0 1 auto;height:170px;min-height:120px;padding-right:30px;overflow:hidden;position:relative;background:var(--roll);border-radius:14px;cursor:pointer}
+/* No roll: the sheet takes its room, for more lines of music (showRow in sheet.js). */
+main:has(#roll.hidden) #sheet{flex:1 1 0;min-height:0;height:auto!important}
 #busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.35);font-weight:600;max-width:80%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #busy i,#splash i{flex:none;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -189,7 +191,6 @@ main:has(#wave.hidden) .zoom{display:none}
 /* A low window has room for one large panel (see `shows` in app.js): the strip in place of the waveform, a lower header. */
 @media(max-height:560px){
   main{gap:4px;margin-top:0}
-  main:has(#roll.hidden) #sheet{flex:1 1 0;min-height:0;height:auto!important}
   main:has(#wave.hidden) #over{height:40px;flex:none}
   main:has(#roll.hidden) #wave{min-height:80px}
 }

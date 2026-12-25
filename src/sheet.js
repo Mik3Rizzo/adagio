@@ -148,7 +148,7 @@ function moveFrets(staff, beats, notes, by) {
   }
 }
 
-let shown = null; // { page, el, api, lit, stems, at, hands, need, tries }
+let shown = null; // { page, el, api, lit, stems, at, hands, lines, above, below, need, tries }
 // The thin upright lines of a drawn line of music: stems among them.
 const uprights = new WeakMap();
 function thin(svg) {
@@ -207,7 +207,7 @@ export function showSheet(el, page, onBeat, look, by = 0) {
     resize();
   });
   api.renderScore(page.score, page.tracks);
-  shown = { page, el, api, lit, stems: [], key, tracks: new Set(page.tracks), at: null, row: null, tick: null, need: 0, tries: 0 };
+  shown = { page, el, api, lit, stems: [], key, tracks: new Set(page.tracks), at: null, row: null, tick: null, lines: new Set(), above: 0, below: 0, need: 0, tries: 0 };
 }
 
 /** Takes the drawn score away. */
@@ -230,18 +230,25 @@ const staffOf = (row) => row.bars[0].bars[0].visualBounds.y; // where its upper 
 function steady(rows) {
   let above = 0;
   let below = 0;
+  shown.lines = new Set(); // the lines of music, among the score's title and notices
   for (const row of rows) {
     const line = lineOf(row);
     if (!line) continue;
+    shown.lines.add(line);
     const staff = staffOf(row) - line.offsetTop;
     above = Math.max(above, staff);
     below = Math.max(below, line.offsetHeight - staff);
   }
   if (!below) return;
-  const paper = shown.el.firstElementChild;
-  paper.style.padding = `${Math.ceil(above)}px 0 ${Math.ceil(below)}px`; // the first and last lines can be scrolled to their level
-  shown.need = Math.ceil(above + below);
+  Object.assign(shown, { above: Math.ceil(above), below: Math.ceil(below), need: Math.ceil(above + below) });
   shown.el.style.height = `${Math.ceil(shown.need / shown.api.settings.display.scale)}px`; // what it takes at full size: it gets less where there is less
+  pad();
+}
+
+// Room around the lines, so that the first and the last can be scrolled to their level.
+function pad() {
+  const { el, above, below } = shown;
+  el.firstElementChild.style.padding = `${above}px 0 ${Math.max(below, el.clientHeight - above)}px`;
 }
 
 // Where the panel has less room than a line needs, the sheet is drawn smaller, down to
@@ -263,17 +270,28 @@ function resize() {
 export function fit() {
   if (!shown) return;
   shown.tries = 0;
+  if (shown.need) {
+    pad();
+    const { row } = shown;
+    shown.row = null;
+    showRow(row);
+  }
   resize();
 }
 
-// The panel shows only the line being played (the first before the music starts): the
-// others are hidden, so nothing of the lines above and below (a slur, a stem) shows
-// at the edges.
+// The panel shows the line being played (the first before the music starts) and, where it
+// is taller than one line, the next ones that fit whole: the others are hidden, so nothing
+// of them (a slur, a stem) shows at the edges.
 function showRow(row) {
   if (!row || shown.row === row) return;
   shown.row = row;
   const mine = lineOf(row);
-  for (const l of shown.el.querySelector(".at-surface")?.children ?? []) l.style.visibility = l === mine ? "" : "hidden";
+  const end = staffOf(row) - shown.above + shown.el.clientHeight; // where the panel ends, among the lines
+  let after = false;
+  for (const l of shown.el.querySelector(".at-surface")?.children ?? []) {
+    l.style.visibility = l === mine || (after && shown.lines.has(l) && l.offsetTop + l.offsetHeight <= end) ? "" : "hidden";
+    after ||= l === mine;
+  }
   shown.el.scrollTo({ top: staffOf(row) }); // the paper starts `above` lower
 }
 
