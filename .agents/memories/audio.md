@@ -2,10 +2,10 @@
 - The stretch node takes samples at the output's rate: `loadIntoStretch` resamples first, else the song plays fast and sharp.
 - The audio context is suspended 1.5 s after the last sound (`idleAudio`): the node otherwise keeps processing silence.
 - `st.song` is the recording; `st.buffer` is what plays (the recording, or notes as sound from `tones`).
-- The MIDI source plays in the recording's time, so position, loop and markers hold across Song / MIDI.
+- The MIDI source plays in the recording's time, so position, loop and marks hold across Song / MIDI.
 - The volume scales the song, the MIDI keyboard and the metronome, each with its own level (`st.mix`); Mute silences the song only.
 - The place in the song comes from the audio clock alone (`cue`, `position`): every start, seek and change of speed, pitch or loop is scheduled at an `outputTime`. The times the stretch node reports are of what it reads, about 0.12 s ahead of what is heard: never use them.
-- Metronome: at the tempo shown times the speed, always. While the song plays with known bars and its own tempo, it clicks on the song's beats (`songBeats`: bars split by the file's meter); bars put to heard notes have a `guessed` meter and take the tempo shown, its half or its double. Tap undoes the speed.
+- Metronome: at the tempo shown times the speed, always. While the song plays with known bars and its own tempo, it clicks on the song's beats (`songBeats`: the [marked](marks.md) ones, else bars split by the file's meter); bars put to heard notes have a `guessed` meter and take the tempo shown, its half or its double. Tap undoes the speed.
 - `play` waits for the audio: `coming` is the play still waiting, and `pause` calls it off. Whatever starts the song after a wait goes through it.
 - Slow work runs inside `busy(text, work)`, which shows `#busy`.
 - The played piano's recordings come from `tambien.github.io/Piano` and are kept by the page in the `adagio-piano` cache; `sw.js` leaves that host alone.

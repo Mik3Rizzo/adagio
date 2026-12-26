@@ -8,6 +8,7 @@ import { isBlackKey, minFramesFor, RATE } from "./notes.js";
 import { assignHands } from "./hands.js";
 import { handsFromTracks, isMidi, readMidi, tempoPlayed, untimed } from "./score.js";
 import { engrave, fitGrid } from "./engrave.js";
+import { addMark, beatsOf, changeMark, colorPart, isMark, measuresOf, moveChord, moveMark, partColors } from "./marks.js";
 import { makeTour } from "./tour.js";
 
 const VERSION = "0.2.0"; // the release: its notes are changelog/<version>.json
@@ -66,11 +67,16 @@ const ACTIONS = {
   fitSong: ["f", () => fitSong()],
   fitLoop: ["g", () => fitLoop()],
   setA: ["a", () => setEdge("a")],
-  setB: ["b", () => setEdge("b")],
+  setB: ["Shift+b", () => setEdge("b")],
   loop: ["l", () => toggleLoop()],
+  loopPart: ["Shift+l", () => loopHere()],
   loopBack: ["PageUp", () => moveLoop(-1)],
   loopFwd: ["PageDown", () => moveLoop(1)],
-  mark: ["m", () => toggleMark()],
+  section: ["s", () => markNow("section")],
+  measure: ["m", () => markNow("measure")],
+  beat: ["b", () => markNow("beat")],
+  note: ["Shift+n", () => markNow("note")],
+  chord: ["c", () => markNow("chord")],
   roll: ["n", () => showPanel("roll")],
   metro: ["k", () => metroToggle()],
   tap: ["t", () => tap()],
@@ -91,8 +97,13 @@ const KEY_ROWS = [
   ["Fit the view to the song / loop", "fitSong", "fitLoop"],
   ["Loop start / end", "setA", "setB"],
   ["Loop on / off", "loop"],
+  ["Loop the section playing", "loopPart"],
   ["Move the loop a bar", "loopBack", "loopFwd"],
-  ["Add / remove a marker", "mark"],
+  ["Mark a section", "section"],
+  ["Mark a measure", "measure"],
+  ["Mark a beat", "beat"],
+  ["Write a note", "note"],
+  ["Write a chord", "chord"],
   ["Piano roll on / off", "roll"],
   ["Metronome on / off", "metro"],
   ["Tap the tempo", "tap"],
@@ -101,12 +112,19 @@ const KEY_ROWS = [
 const defaultKeys = () => Object.fromEntries(Object.entries(ACTIONS).map(([id, [key]]) => [id, key]));
 let keymap = defaultKeys();
 const NOT_KEYS = /^(Shift\+)?(Tab|Enter|Escape)$/; // never a shortcut: they move among the controls and press them
-for (const [id, key] of Object.entries(store.get("keys", {}))) if (id in keymap && typeof key === "string") keymap[id] = NOT_KEYS.test(key) ? "" : key;
+{
+  const own = store.get("keys", {});
+  const older = !("beat" in own); // kept before the marks had their keys: B, now a beat's, was the loop's end
+  if (older && own.setB === "b") delete own.setB;
+  for (const [id, key] of Object.entries(own)) if (id in keymap && typeof key === "string") keymap[id] = NOT_KEYS.test(key) ? "" : key;
+  // A shortcut that is new since they were kept leaves its key to the one the user gave it to.
+  for (const id in keymap) if (!(id in own) && Object.keys(own).some((other) => other in keymap && keymap[other] === keymap[id])) keymap[id] = "";
+}
 let capturing = null; // the shortcut waiting for its new key, in the menu
 const keyName = (e) => {
   const named = e.key === " " || e.key.length > 1;
   const key = e.key === " " ? "Space" : named ? e.key : e.key.toLowerCase();
-  return e.shiftKey && named ? "Shift+" + key : key;
+  return e.shiftKey && (named || /^[a-z]$/.test(key)) ? "Shift+" + key : key;
 };
 const KEY_LABELS = { ArrowLeft: "\u2190", ArrowRight: "\u2192", ArrowUp: "\u2191", ArrowDown: "\u2193", "-": "\u2212" };
 const keyLabel = (key) => {
@@ -161,7 +179,7 @@ const st = {
   semis: 0,
   cents: 0,
   loop: { a: null, b: null, on: false },
-  marks: [],
+  marks: [], // the user's sections, measures and beats (marks.js); changed through setMarks
   view: { start: 0, pps: 50 },
   follow: true,
   volume: store.get("volume", 100), // of everything
@@ -171,7 +189,8 @@ const st = {
   all: [], // every note of the song
   alone: null, // a companion file that is the song itself: { name, bytes }
   hands: "both", // the hands shown and, of a MIDI file's notes, heard: "both", "L" or "R"
-  bpmMine: false, // the tempo was set by the user for this song (else read or heard)
+  bpmMine: false, // the tempo was set by the user for this song (else its own, `bpmFound`)
+  bpmSong: 0, // the tempo read or heard (0: none); `bpmFound` is the marked measures' when there are some
   bars: [], // where the bars start, in seconds, when a MIDI file says
   longest: 0, // the longest note, in seconds
   notesState: "idle", // idle | loading | finding | found
@@ -650,16 +669,8 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
   st.peaks = peaks;
   songVersion++;
   // What this song had last time.
-  const saved = store.get("song:" + key, {});
-  st.marks = Array.isArray(saved.marks) ? saved.marks.filter((m) => m.t <= st.duration) : [];
-  st.loop = saved.loop ?? { a: null, b: null, on: false };
-  st.rate = saved.rate ?? 1;
-  st.bpmFound = 0; // this song's own tempo: not read or heard yet
-  st.bpmMine = saved.bpm > 0; // the tempo is one the user set for this song
-  st.metro.bpm = st.bpmMine ? saved.bpm : store.get("bpm", 120);
-  st.semis = saved.semis ?? 0;
-  st.cents = saved.cents ?? 0;
-  st.part = saved.part ?? null;
+  st.bpmSong = 0; // not read or heard yet
+  takeSaved(store.get("song:" + key, {}));
   setNotes([]);
   st.notesState = "idle";
   setStatus(name, `${fmt(st.duration, false)} · ${Math.round(buffer.sampleRate / 100) / 10} kHz`);
@@ -675,6 +686,20 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
   if (st.notes.length < st.all.length) await loadSound(); // one instrument, as last time
 }
 
+const marksOf = (saved) => (Array.isArray(saved.marks) ? saved.marks.filter((m) => isMark(m) && m.t <= st.duration) : []);
+function takeSaved(saved) {
+  st.marks = marksOf(saved);
+  marksBefore = [];
+  marksVersion++;
+  st.loop = saved.loop ?? { a: null, b: null, on: false };
+  st.rate = saved.rate ?? 1;
+  st.bpmMine = saved.bpm > 0; // the tempo is one the user set for this song
+  if (st.bpmMine) st.metro.bpm = saved.bpm;
+  ownTempo();
+  st.semis = saved.semis ?? 0;
+  st.cents = saved.cents ?? 0;
+  st.part = saved.part ?? null;
+}
 function saveSong() {
   if (!st.key || before) return; // the tour's changes aren't the user's
   store.set("song:" + st.key, { name: st.name, hash: st.hash, marks: st.marks, loop: st.loop, bpm: st.bpmMine ? st.metro.bpm : undefined, rate: st.rate, semis: st.semis, cents: st.cents, part: st.part ?? undefined });
@@ -904,8 +929,9 @@ let hoverKey = null;
 const probe = document.createElement("i");
 probe.hidden = true;
 document.body.append(probe);
+const PART_COLORS = ["yellow", "green", "purple", "pink"]; // a section's: --part-<name>
 function readColors() {
-  for (const k of ["bg", "panel", "panel2", "line", "ink", "muted", "accent", "loop", "loop-edge", "wave", "played", "roll", "rail", "left", "right", "hover-key"]) {
+  for (const k of ["bg", "panel", "panel2", "line", "ink", "muted", "accent", "loop", "loop-edge", "wave", "played", "roll", "rail", "left", "right", "hover-key", ...PART_COLORS.map((name) => `part-${name}`)]) {
     probe.style.color = `var(--${k})`;
     colors[k] = getComputedStyle(probe).color;
   }
@@ -1048,7 +1074,7 @@ function drawWave(now) {
   if (wave.classList.contains("hidden")) return;
   const { c, w, h } = size(wave);
   const { start, pps } = st.view;
-  const key = `${songVersion}|${start}|${pps}|${st.loop.a}|${st.loop.b}|${st.loop.on}|${st.marks.map((m) => m.t + (m.label ?? "")).join()}`;
+  const key = `${songVersion}|${start}|${pps}|${st.loop.a}|${st.loop.b}|${st.loop.on}|${marksVersion}|${st.metro.beats}|${chordShift()}`;
   c.drawImage(layer("wave", w, h, key, (o) => drawWaveLayer(o, w, h, colors.wave)), 0, 0, w, h);
   if (!st.peaks) return;
   const head = xAt(now);
@@ -1102,6 +1128,9 @@ function waveColumns(w) {
 function drawWaveLayer(c, w, h, color) {
   c.fillStyle = colors.panel;
   c.fillRect(0, 0, w, h);
+  h -= drawLanes(c, w);
+  h -= chordLane();
+  if (chordLane()) drawLane(c, w, "chord", h);
   // Ruler.
   c.fillStyle = colors.panel2;
   c.fillRect(0, 0, w, RULER);
@@ -1120,8 +1149,9 @@ function drawWaveLayer(c, w, h, color) {
   if (loopReady()) {
     const x1 = xAt(st.loop.a);
     const x2 = xAt(st.loop.b);
-    c.globalAlpha = st.loop.on ? 1 : 0.45;
-    c.fillStyle = colors.loop;
+    const own = loopColor();
+    c.globalAlpha = (st.loop.on ? 1 : 0.45) * (own ? 0.2 : 1);
+    c.fillStyle = own ?? colors.loop;
     c.fillRect(x1, RULER, x2 - x1, h - RULER);
     c.globalAlpha = 1;
   }
@@ -1133,8 +1163,8 @@ function drawWaveLayer(c, w, h, color) {
   c.beginPath();
   for (let x = 0; x < count; x++) c.rect(x, mid - hi[x] * amp, 1, Math.max(1, (hi[x] - lo[x]) * amp));
   c.fill();
+  drawMarks(c, w, h);
   drawEdges(c, h, xAt);
-  drawMarks(c, w, h, xAt);
 }
 const TAG = 16; // a letter's width
 // The loop's edges, the one alone too while the other isn't set: its letter, its x and the
@@ -1154,13 +1184,13 @@ function drawEdges(c, h, at) {
   c.fillStyle = colors.panel2;
   for (const [, , x] of tags) c.fillRect(x, 0, tag, RULER); // no time shows through a pale tag
   c.globalAlpha = st.loop.on ? 1 : 0.45;
-  c.fillStyle = colors["loop-edge"];
+  c.fillStyle = loopColor() ?? colors["loop-edge"];
   for (const [, x] of tags) c.fillRect(Math.round(x) - 1, 0, 2, h);
   c.font = "bold 11px system-ui, sans-serif";
   c.textBaseline = "middle";
   c.textAlign = "center";
   for (const [letter, , x] of tags) {
-    c.fillStyle = colors["loop-edge"];
+    c.fillStyle = loopColor() ?? colors["loop-edge"];
     c.beginPath();
     c.roundRect(x, 2, tag, RULER - 4, 4);
     c.fill();
@@ -1170,23 +1200,97 @@ function drawEdges(c, h, at) {
   c.textAlign = "start";
   c.globalAlpha = 1;
 }
-function drawMarks(c, w, h, at) {
-  c.font = "bold 11px system-ui, sans-serif";
+// The sections and the notes, each in a lane over the times, there once there is one: blocks
+// up to the next, with the section's name or as much of the note as fits. Answers the lanes'
+// height; what is drawn next is under them. The chords have theirs along the waveform's
+// bottom. Marks are reference points: neutral greys.
+const LANE = 20;
+const lanes = () => ["section", "note"].filter((kind) => spans(kind).length);
+const laneHeight = () => lanes().length * LANE;
+const chordLane = () => (spans("chord").length ? LANE : 0);
+function drawLanes(c, w) {
+  for (const kind of lanes()) {
+    drawLane(c, w, kind);
+    c.translate(0, LANE);
+  }
+  return laneHeight();
+}
+const laneFont = (kind) => `${kind === "note" ? "" : "bold "}11px system-ui, sans-serif`;
+// Where a block's text goes, in view as long as the block is, and its room.
+const textIn = ({ a, b, mark }, w) => {
+  const pad = mark.kind === "chord" ? 3 : 6; // chords are short and close together
+  const x = Math.max(Math.round(xAt(a)), 0) + pad;
+  return { x, room: Math.min(Math.round(xAt(b)), w) - x - pad };
+};
+function drawLane(c, w, kind, y = 0) {
   c.textBaseline = "middle";
-  st.marks.forEach((m, i) => {
-    const x = Math.round(at(m.t));
-    if (x < -40 || x > w + 2) return;
-    // Markers are reference points: neutral, apart from the colours of the player and the hands.
-    c.fillStyle = colors.muted;
-    c.fillRect(x, RULER, 1.5, h - RULER);
-    const label = m.label || String(i + 1);
-    const tw = c.measureText(label).width + 10;
+  c.font = laneFont(kind);
+  // Near the card's corners (#wave's, 14 px at the top and 8 at the bottom) a block's follow them.
+  const [top, bottom] = [kind === lanes()[0] ? 14 : 0, kind === "chord" ? 8 : 0];
+  const corner = (card, gap) => Math.max(4, card - Math.max(0, gap));
+  for (const part of spans(kind)) {
+    const x1 = Math.round(xAt(part.a));
+    const x2 = Math.round(xAt(part.b));
+    if (x2 < 0 || x1 > w) continue;
+    const { x, room } = textIn(part, w);
+    const words = clipped(c, part.name, room);
+    if (kind === "chord" && words !== part.name) {
+      // Part of a chord's name is another chord: with no room for it, a plain band.
+      c.fillStyle = colors.panel2;
+      c.fillRect(x1, y + 1, x2 - x1, LANE - 3);
+      continue;
+    }
+    const own = colors[`part-${part.color}`];
+    c.fillStyle = own ?? (kind === "note" ? colors.panel2 : colors.line);
+    c.globalAlpha = own ? 0.45 : 1;
     c.beginPath();
-    c.roundRect(x, 2, tw, RULER - 4, 4);
+    const right = w - x2 + 2;
+    c.roundRect(x1, y + 1, Math.max(2, x2 - x1 - 2), LANE - 3, [corner(top, x1), corner(top, right), corner(bottom, right), corner(bottom, x1)]);
     c.fill();
-    c.fillStyle = colors.panel;
-    c.fillText(label, x + 5, RULER / 2);
-  });
+    c.globalAlpha = 1;
+    c.fillStyle = colors.ink;
+    c.fillText(words, x, y + LANE / 2);
+  }
+}
+// As much of a text as there is room for.
+function clipped(c, words, room) {
+  if (c.measureText(words).width <= room) return words;
+  let n = words.length;
+  while (n && c.measureText(words.slice(0, n) + "\u2026").width > room) n--;
+  return n ? words.slice(0, n) + "\u2026" : "";
+}
+// The marks with a line on the waveform: of measures too close together, every second one,
+// fourth..., counted from their section; beats where they are apart enough.
+function seenMarks() {
+  const apart = (measures()?.length ?? Infinity) * st.view.pps;
+  const every = Math.max(1, 2 ** Math.ceil(Math.log2(5 / apart)));
+  let i = 0;
+  return st.marks.filter((m) => (m.kind === "section" ? ((i = 0), true) : m.kind === "measure" ? ++i % every === 0 : m.kind === "beat" && beatsSeen(apart)));
+}
+const beatsSeen = (apart) => apart / st.metro.beats >= 7;
+// Their lines, with a handle on the times; paler, the beats worked out between them.
+function drawMarks(c, w, h) {
+  const line = (t, alpha, wide) => {
+    const x = Math.round(xAt(t));
+    if (x < -5 || x > w + 5) return;
+    c.globalAlpha = alpha;
+    c.fillRect(x, RULER, wide, h - RULER);
+    return x;
+  };
+  c.fillStyle = colors.muted;
+  const own = measures();
+  if (own && beatsSeen(own.length * st.view.pps)) for (const beat of marked().beats) if (beat.between) line(beat.at, 0.22, 1);
+  for (const m of seenMarks()) {
+    const x = line(m.t, { section: 1, measure: 0.65, beat: 0.4 }[m.kind], m.kind === "section" ? 2 : 1);
+    if (x === undefined) continue;
+    const half = m.kind === "beat" ? 2.5 : 4;
+    c.beginPath();
+    c.moveTo(x - half, RULER - half * 1.5);
+    c.lineTo(x + half + 1, RULER - half * 1.5);
+    c.lineTo(x + 0.5, RULER);
+    c.fill();
+  }
+  c.globalAlpha = 1;
 }
 
 // The rows: where the music is (the 2nd to the 98th percentile of the notes,
@@ -1252,7 +1356,7 @@ function drawRoll(now) {
   const row = h / (high - low + 1);
   const top = (p) => (high - p) * row;
   const shift = st.followPitch ? semitones() : 0;
-  const key = `${notesVersion}|${low}|${high}|${shift}|${st.view.start}|${st.view.pps}`;
+  const key = `${notesVersion}|${low}|${high}|${shift}|${st.view.start}|${st.view.pps}|${marksVersion}`;
   c.drawImage(layer("roll", w, h, key, (o) => drawRollLayer(o, w, h, row, top, shift)), 0, 0, w, h);
   c.save();
   c.beginPath();
@@ -1317,9 +1421,10 @@ function drawRollLayer(c, w, h, row, top, shift) {
   c.font = "10px system-ui, sans-serif";
   c.textBaseline = "top";
   // (Every bar's line while they are 6 px apart, a number where there's room.)
-  const apart = st.bars.length > 1 ? ((st.bars.at(-1) - st.bars[0]) / (st.bars.length - 1)) * st.view.pps : 0;
+  const bars = songBars();
+  const apart = bars.length > 1 ? ((bars.at(-1) - bars[0]) / (bars.length - 1)) * st.view.pps : 0;
   const every = Math.max(1, 2 ** Math.ceil(Math.log2(28 / (apart || 1))));
-  st.bars.forEach((bar, i) => {
+  bars.forEach((bar, i) => {
     const x = Math.round(xAt(bar));
     if (x < KEYS_W || x > w || (apart < 6 && i % every)) return;
     c.fillStyle = colors.line;
@@ -1463,7 +1568,7 @@ function drawFalling(now) {
   c.fillStyle = colors.rail;
   for (let x = W; x < w - 1; x += W) c.fillRect(Math.round(x), 0, 1, hit);
   c.fillStyle = colors.line;
-  for (const bar of st.bars) if (bar > now && yAt(bar) > 0) c.fillRect(0, Math.round(yAt(bar)), w, 1); // the bars
+  for (const bar of songBars()) if (bar > now && yAt(bar) > 0) c.fillRect(0, Math.round(yAt(bar)), w, 1); // the bars
   const shift = st.followPitch ? semitones() : 0;
   const t1 = now + hit / pps;
   const sounding = new Map();
@@ -1551,28 +1656,29 @@ function drawFalling(now) {
 // The whole-song strip doesn't follow the play head: it is painted again
 // only when the view, the loop or its size changes.
 let overKey = null;
-// With the waveform hidden it has the times along its top, the loop's A and B, the markers and the play head.
+// With the waveform hidden it has the times along its top, the loop's A and B and the play head.
 function drawOver(now) {
   const { c, w, h, fresh } = size(over);
   const v1 = tAt(viewWidth());
   const top = shows("wave") ? 0 : RULER;
   const head = !top || !st.duration ? -1 : Math.round((now / st.duration) * w);
-  const key = `${w}|${h}|${themeVersion}|${songVersion}|${st.view.start}|${v1}|${st.loop.a}|${st.loop.b}|${st.loop.on}|${top}|${head}|${top ? st.marks.map((m) => m.t + (m.label ?? "")).join() : ""}`;
+  const key = `${w}|${h}|${themeVersion}|${songVersion}|${st.view.start}|${v1}|${st.loop.a}|${st.loop.b}|${st.loop.on}|${top}|${head}|${marksVersion}`;
   if (key === overKey && !fresh) return;
   overKey = key;
+  if (top) {
+    c.fillStyle = colors.panel;
+    c.fillRect(0, 0, w, h);
+  }
   c.drawImage(layer("over", w, h, `${songVersion}|${top}`, (o) => drawOverLayer(o, w, h, top)), 0, 0, w, h);
   if (!st.peaks) return;
   const sx = (t) => (t / st.duration) * w;
   if (loopReady()) {
-    c.fillStyle = colors["loop-edge"];
+    c.fillStyle = loopColor() ?? colors["loop-edge"];
     c.globalAlpha = top && !st.loop.on ? 0.16 : 0.35; // paler when off, as on the waveform
     c.fillRect(sx(st.loop.a), top, sx(st.loop.b) - sx(st.loop.a), h - top);
     c.globalAlpha = 1;
   }
-  if (top) {
-    drawEdges(c, h, sx);
-    drawMarks(c, w, h, sx);
-  }
+  if (top) drawEdges(c, h, sx);
   if (head >= 0) {
     c.fillStyle = colors.ink;
     c.fillRect(clamp(head - 1, 0, w - 2), 0, 2, h);
@@ -1630,7 +1736,6 @@ let frame = 0;
 let dirty = true;
 let paintedHead = NaN;
 const nowText = $("now");
-const addMark = $("addMark");
 function draw() {
   dirty = true;
   if (!frame) frame = requestAnimationFrame(tick);
@@ -1659,12 +1764,7 @@ function tick() {
   // The page's text last, after the canvases have read their sizes.
   const time = fmt(now);
   if (nowText.textContent !== time) nowText.textContent = time;
-  const here = !!markHere(now);
-  const title = (here ? "Remove this marker" : "Add a marker") + hint("mark");
-  if (addMark.title !== title) {
-    addMark.title = title;
-    addMark.setAttribute("aria-pressed", String(here));
-  }
+  showPart(now);
   if (st.playing && !frame) frame = requestAnimationFrame(tick);
 }
 
@@ -1680,26 +1780,76 @@ function showTip(e, text) {
   tip.style.top = `${e.clientY - box.top - 28}px`;
 }
 
-// The marker whose label, on the ruler, is under the pointer.
-const markAt = (e) => e.offsetY < RULER && st.marks.find((m) => e.offsetX >= xAt(m.t) - 2 && e.offsetX <= xAt(m.t) + 24);
-// A double click adds a marker there, or removes the one whose label it is on.
+// A note that has no room for all its text is shortened: a click shows it whole, until the
+// next press, key or move of the view.
+const whole = $("whole");
+const hideWhole = () => whole.classList.add("hidden");
+function showWhole(e, part) {
+  if (part?.mark.kind !== "note") return;
+  const c = wave.getContext("2d");
+  c.font = laneFont("note");
+  if (c.measureText(part.name).width <= textIn(part, wave.clientWidth).room) return;
+  showTip(null, "");
+  whole.textContent = part.name;
+  whole.classList.remove("hidden");
+  const box = $("view").getBoundingClientRect();
+  whole.style.left = `${clamp(e.clientX - box.left - 12, 0, box.width - whole.offsetWidth)}px`;
+  whole.style.top = `${wave.getBoundingClientRect().top - box.top + laneHeight() + 2}px`;
+}
+for (const type of ["pointerdown", "keydown", "wheel"]) addEventListener(type, hideWhole, { capture: true, passive: true });
+
+// Where the pointer is under the upper lanes: less than 0 in them.
+const under = (e) => e.offsetY - laneHeight();
+const onChords = (e) => chordLane() > 0 && e.offsetY >= wave.clientHeight - LANE;
+const inLane = (e) => under(e) < 0 || onChords(e);
+const laneAt = (e) => spans(onChords(e) ? "chord" : lanes()[Math.max(0, Math.floor(e.offsetY / LANE))]);
+// The section, the note or the chord there, in its lane.
+const partAt = (e) => (inLane(e) && laneAt(e).find(({ a, b }) => tAt(e.offsetX) >= a && tAt(e.offsetX) < b)) || null;
+// The mark to hold under the pointer: the start of a block in its lane, any mark's handle on
+// the times or, `anywhere`, its line.
+function markAt(e, anywhere = false) {
+  if (!inLane(e) && under(e) >= RULER && !anywhere) return null;
+  const off = (m) => Math.abs(xAt(m.t) - e.offsetX);
+  const near = (inLane(e) ? laneAt(e).map(({ mark }) => mark) : seenMarks()).filter((m) => off(m) <= (e.pointerType === "touch" ? 12 : 5));
+  return near.sort((a, b) => off(a) - off(b))[0] ?? null;
+}
+// What the mouse is over: a block's name, and on a section what a double click does; else the time.
+function tipAt(e) {
+  const part = partAt(e);
+  if (!part) return st.duration ? fmt(clamp(tAt(e.offsetX), 0, st.duration)) : "";
+  return part.mark.kind === "section" && e.pointerType !== "touch" ? `${part.name}: double click to ${loopsPart(part) ? "stop the loop" : "loop"}` : part.name;
+}
+// A double click on a section's block loops it, or no longer; on a note or a chord, or on a
+// section's line, edits it; on a measure or a beat removes it.
 wave.addEventListener("dblclick", (e) => {
-  const t = clamp(tAt(e.offsetX), 0, st.duration);
-  toggleMark(t, markAt(e) || markHere(t));
+  const part = partAt(e);
+  const mark = part?.mark ?? markAt(e, true);
+  if (part && mark.kind === "section") (loopPart(part), tip.classList.contains("hidden") || showTip(e, tipAt(e)));
+  else if (["section", "note", "chord"].includes(mark?.kind)) editPart(mark);
+  else if (mark) setMarks(changeMark(st.marks, mark));
 });
 
 // The edge of the loop under the pointer, "a" or "b": its letter on the ruler, or near its line.
 function edgeAt(e) {
-  if (!loopReady()) return null;
+  if (!loopReady() || inLane(e)) return null;
   const x = e.offsetX;
   const tags = loopTags(xAt);
-  const letter = e.offsetY < RULER && tags.find(([, , left]) => x >= left && x <= left + TAG);
+  const letter = under(e) < RULER && tags.find(([, , left]) => x >= left && x <= left + TAG);
   if (letter) return letter[0].toLowerCase();
   const [a, b] = tags.map(([, at]) => Math.abs(at - x));
   return Math.min(a, b) < 8 ? (a <= b ? "a" : "b") : null;
 }
 
 let drag = null;
+// What is dragged goes back to where it was.
+function undrag() {
+  if (drag?.moved) {
+    st.loop = drag.loop;
+    showMarks(drag.marks);
+    render();
+  }
+  drag = null;
+}
 // Two fingers zoom and move the view, the loop as it was when the first went down; one
 // finger left of the two does nothing.
 const fingers = new Map(); // pointer id: x
@@ -1713,8 +1863,7 @@ const waveX = (e) => e.clientX - wave.getBoundingClientRect().left;
 function fingerDown(e) {
   if (e.pointerType === "touch" && st.duration) fingers.set(e.pointerId, waveX(e));
   if (fingers.size < 2) return false;
-  if (drag?.moved) (st.loop = drag.loop), render();
-  drag = null;
+  undrag();
   if (fingers.size === 2) {
     const { mid, gap } = pinchAt();
     pinch = { t: tAt(mid), gap, pps: st.view.pps };
@@ -1739,22 +1888,30 @@ wave.addEventListener("pointerdown", (e) => {
   if (fingerDown(e)) return;
   const x = e.offsetX;
   const edge = edgeAt(e);
-  // `off`: from the pointer to the edge held, kept along the way.
-  drag = { x, t: tAt(x), edge, off: edge ? xAt(st.loop[edge]) - x : 0, mark: markAt(e), moved: false, loop: { ...st.loop } };
+  const mark = edge ? null : markAt(e);
+  // `off`: from the pointer to the edge or mark held, kept along the way. `part`: the block pressed in a lane.
+  const held = edge ? st.loop[edge] : mark?.t;
+  drag = { x, t: tAt(x), edge, off: held === undefined ? 0 : xAt(held) - x, mark, part: partAt(e), moved: false, loop: { ...st.loop }, marks: st.marks };
 });
 wave.addEventListener("pointermove", (e) => {
   if (fingerMove(e)) return;
   const x = e.offsetX;
   if (!drag) {
-    wave.style.cursor = edgeAt(e) ? "ew-resize" : e.offsetY < RULER ? "pointer" : "text";
-    showTip(e, st.duration ? fmt(clamp(tAt(x), 0, st.duration)) : "");
+    wave.style.cursor = edgeAt(e) || markAt(e) ? "ew-resize" : under(e) < RULER || onChords(e) ? "pointer" : "text";
+    if (whole.classList.contains("hidden")) showTip(e, tipAt(e));
     return;
   }
   if (Math.abs(x - drag.x) > 4) drag.moved = true;
   if (!drag.moved) return;
   const t = clamp(tAt(x + drag.off), 0, st.duration);
+  if (drag.mark) {
+    drag.to = t;
+    showMarks(moveMark(drag.marks, drag.mark, t));
+    return showTip(e, fmt(t));
+  }
+  if (drag.part) return;
   if (drag.edge) st.loop[drag.edge] = t;
-  else if (!drag.mark) st.loop = { a: Math.min(drag.t, t), b: Math.max(drag.t, t), on: true };
+  else st.loop = { a: Math.min(drag.t, t), b: Math.max(drag.t, t), on: true };
   if (st.loop.b !== null && st.loop.a > st.loop.b) {
     [st.loop.a, st.loop.b] = [st.loop.b, st.loop.a];
     if (drag.edge) drag.edge = drag.edge === "a" ? "b" : "a";
@@ -1771,14 +1928,18 @@ const tools = document.querySelector(".zoom");
 for (const [name, fn] of [["pointerdown", fingerDown], ["pointermove", fingerMove], ["pointerup", lift], ["pointercancel", lift]]) tools.addEventListener(name, fn);
 wave.addEventListener("pointercancel", (e) => {
   lift(e);
-  if (drag?.moved) (st.loop = drag.loop), render();
-  drag = null;
+  undrag();
 });
 wave.addEventListener("pointerup", (e) => {
   lift(e);
   if (!drag) return;
-  if (!drag.moved) seek(drag.mark ? drag.mark.t : drag.t);
-  else {
+  if (!drag.moved) {
+    seek(drag.mark?.t ?? drag.part?.a ?? drag.t);
+    showWhole(e, drag.part);
+  } else if (drag.mark) {
+    st.marks = drag.marks;
+    setMarks(moveMark(drag.marks, drag.mark, drag.mark.kind === "chord" ? beatNear(drag.to) : drag.to, 6 / st.view.pps));
+  } else if (!drag.part) {
     retune();
     if (looping() && (position() < st.loop.a || position() > st.loop.b)) seek(st.loop.a);
   }
@@ -1804,11 +1965,8 @@ const overSeek = (e) => {
   st.follow = false;
 };
 // With the waveform hidden the strip also sets the instant: a press on its times
-// (dragged along them too) or a click below them; a marker's label jumps to it.
-const overTime = (e) => {
-  const mark = e.offsetY < RULER && st.marks.find((m) => Math.abs(e.offsetX - (m.t / st.duration) * over.clientWidth - 10) <= 14);
-  return mark ? mark.t : (e.offsetX / over.clientWidth) * st.duration;
-};
+// (dragged along them too) or a click below them.
+const overTime = (e) => (e.offsetX / over.clientWidth) * st.duration;
 over.addEventListener("pointerdown", (e) => {
   if (!st.duration || e.button) return;
   overDrag = { x: e.offsetX, times: !shows("wave") && e.offsetY < RULER, moved: false };
@@ -1819,7 +1977,7 @@ over.addEventListener("pointermove", (e) => {
   if (!overDrag) return;
   if (Math.abs(e.offsetX - overDrag.x) > 3) overDrag.moved = true;
   if (!overDrag.times) overSeek(e);
-  else if (overDrag.moved) seek((e.offsetX / over.clientWidth) * st.duration);
+  else if (overDrag.moved) seek(overTime(e));
 });
 over.addEventListener("pointerup", (e) => {
   if (overDrag && !shows("wave") && !overDrag.times && !overDrag.moved) seek(overTime(e));
@@ -1968,7 +2126,7 @@ async function findNotes() {
 async function writeHeard() {
   const notes = st.all;
   if (st.midi || st.score || st.notesState !== "found") return;
-  const found = await steady(notes, [st.bpmMine && st.metro.bpm, st.bpmFound].filter(Boolean));
+  const found = await steady(notes, [st.bpmMine && st.metro.bpm, st.bpmSong].filter(Boolean));
   if (st.all !== notes || st.score) return;
   st.page = found.page;
   st.fit = found.fit;
@@ -1990,7 +2148,7 @@ function setScore(notes, name = "", bars = [], page = null, division = 480, byte
 }
 
 // What plays: the song, or its score's notes as sound (in the song's time,
-// so the place, the loop and the markers stay as they are).
+// so the place, the loop and the marks stay as they are).
 async function setSource(source) {
   if (source === st.source || (source === "midi" && !(st.score && st.placed))) return;
   st.source = source;
@@ -2115,10 +2273,22 @@ function saveMidi() {
 }
 /* ---------- Metronome ---------- */
 
-// The beats of the song, when its bars are known and the tempo shown is theirs: { at (its
+// The beats by the marked measures, and their tempo; null when none are marked.
+let ofMarks = { marks: null };
+function marked() {
+  const { marks, duration } = st;
+  const count = st.metro.beats;
+  if (ofMarks.marks !== marks || ofMarks.count !== count || ofMarks.duration !== duration) {
+    const own = measures();
+    ofMarks = { marks, count, duration, found: own && beatsOf(marks, own, count, duration) };
+  }
+  return ofMarks.found;
+}
+// The beats of the song: by the marked measures, at about the tempo shown, else when its bars are known and the tempo shown is theirs: { at (its
 // seconds), index, start (of a bar), count (in its bar) }. Null: the click keeps its own time.
 let beats = { of: null, list: null };
 function songBeats() {
+  if (marked()) return st.bpmMine && Math.abs(st.metro.bpm / st.bpmFound - 1) > 0.05 ? null : marked().beats;
   const { bars } = st;
   const source = paper()?.source;
   const { bpm } = st.metro;
@@ -2200,7 +2370,7 @@ function metroTick() {
   const now = st.ctx.currentTime;
   const until = now + 0.12;
   if (st.playing && songBeats()) {
-    for (const beat of beatsBetween(Math.max(now, m.last + 0.05), until)) click(beat.when, m.accent && (m.beats === beat.count ? beat.start : beat.index % m.beats === 0));
+    for (const beat of beatsBetween(Math.max(now, m.last + 0.05), until)) click(beat.when, m.accent && (m.beats === (beat.count ?? m.beats) ? beat.start : beat.index % m.beats === 0));
     m.beat = 0;
     return;
   }
@@ -2243,12 +2413,12 @@ const tempo = () => st.metro.bpm * st.rate;
 // `found`: the tempo is the song's own (read from its MIDI file or score,
 // or heard in it), not the user's: it gives way to one they set.
 function setBpm(v, found = false) {
-  if (found) st.bpmFound = v > 0 ? clamp(Math.round(v), 30, 300) : 0; // the song's own: the metronome goes back to it
-  if (found) st.metro.beats = fileBeats() ?? store.get("beats", 4);
-  if (found && !(v > 0)) v = store.get("bpm", 120); // none found
-  if (found && st.bpmMine) return render();
-  st.metro.bpm = clamp(Math.round(v), 30, 300);
-  if (!found) {
+  if (found) {
+    st.bpmSong = v > 0 ? clamp(Math.round(v), 30, 300) : 0;
+    st.metro.beats = fileBeats() ?? store.get("beats", 4);
+    ownTempo();
+  } else {
+    st.metro.bpm = clamp(Math.round(v), 30, 300);
     st.bpmMine = true;
     store.set("bpm", st.metro.bpm);
     saveSong();
@@ -2256,6 +2426,13 @@ function setBpm(v, found = false) {
     rewriting = setTimeout(writeHeard, 400);
   }
   render();
+}
+// The song's own tempo, its marked measures' or else the one read or heard: the metronome
+// goes back to it, and has it unless the user set another.
+function ownTempo() {
+  const bpm = marked()?.bpm;
+  st.bpmFound = bpm > 0 ? clamp(Math.round(bpm), 30, 300) : st.bpmSong;
+  if (!st.bpmMine) st.metro.bpm = st.bpmFound || store.get("bpm", 120);
 }
 // The beats in a bar that a file says.
 const fileBeats = () => {
@@ -2319,7 +2496,7 @@ function aboutNotes() {
   if (heard && !st.all.length) return ["No notes found", "Try a higher note sensitivity.", true];
   // The score sits badly on the recording: another arrangement or song.
   if (st.score && st.placed?.poor) return ["Poor match with the recording", "The file's notes don't follow the recording: they are shown at the file's own tempo.", true];
-  if (heard && !st.bpmFound && !st.bpmMine) return ["No sheet: no tempo found", "Try setting the tempo.", true];
+  if (heard && !st.bpmSong && !st.bpmMine) return ["No sheet: no tempo found", "Try setting the tempo.", true];
   if (paper() && !page()) return [partOf(paper().own) === "tab" ? "No tab: notes off the grid" : "No sheet: notes off the grid", "It is written only for notes on a grid of sixteenths.", true];
   const fit = st.score ? st.score.fit : st.fit;
   if (!page() && fit !== null) return ["No sheet: no steady beat", `Only ${Math.round(fit * 100)} % of the notes keep one.`, true];
@@ -2427,6 +2604,8 @@ function render() {
     $(seg).classList.toggle("open", open);
     $(btn).setAttribute("aria-expanded", String(open));
   }
+  $("view").style.setProperty("--lane", `${laneHeight()}px`);
+  $("view").style.setProperty("--chords", `${chordLane()}px`);
   $("fitLoop").disabled = !loopReady();
   $("loopOn").setAttribute("aria-pressed", String(looping()));
   $("setA").classList.toggle("set", st.loop.a !== null);
@@ -2501,10 +2680,12 @@ document.addEventListener("click", (e) => e.detail && spent?.contains(e.target) 
 // with no entries, is closed by any key, which does its work.
 pop.addEventListener("keydown", (e) => {
   if (capturing) return;
+  if (e.target.matches("[type=text]") && !["Escape", "Enter", "Tab"].includes(e.key)) return e.stopPropagation(); // typing
+  if (partsOpen() && !/^(Arrow|Home|End|Tab|Escape|Enter)/.test(e.key)) return; // it stays open while the song is marked
   const items = popItems();
   if (!items.length && !["Escape", "Enter"].includes(e.key)) return closePop();
   e.stopPropagation();
-  if (e.key === "Escape" || !items.length) return e.preventDefault(), closePop();
+  if (e.key === "Escape" || !items.length || (e.key === "Enter" && e.target.matches("[type=text]"))) return e.preventDefault(), closePop();
   const at = items.indexOf(document.activeElement);
   const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1, Tab: e.shiftKey ? Math.max(at, 0) - 1 : at + 1 }[e.key];
   if (to === undefined) return;
@@ -2562,9 +2743,9 @@ function moreMenu(view = "main") {
           hasHands() ? `<div class="line">Hands <div>${[["both", "Both"], ["L", "Left"], ["R", "Right"]].map(([id, label]) => `<button data-hands="${id}" aria-pressed="${st.hands === id}">${label}</button>`).join("")}</div></div>` : "",
           // How many notes to find: only where they are heard, not read from a file.
           st.score || st.midi ? "" : `<label class="line sense" title="How readily notes are found in the recording">Note sensitivity <span><small>${LEVELS.find((l) => l.id === st.level).label}</small><input type="range" class="dots" min="0" max="${LEVELS.length - 1}" step="1" value="${LEVELS.findIndex((l) => l.id === st.level)}"></span></label>`,
-          loopTags(xAt).length || st.marks.length ? `<h3>Loop and markers</h3>` : "",
+          loopTags(xAt).length || st.marks.length ? `<h3>Loop and marks</h3>` : "",
           loopTags(xAt).length ? `<button data-act="clearLoop">Clear the loop</button>` : "",
-          st.marks.length ? `<button data-act="clearMarks">Clear the markers</button>` : "",
+          st.marks.length ? `<button data-act="clearMarks">Clear the marks</button>` : "",
           navigator.requestMIDIAccess ? `<button class="sw" role="switch" data-act="keysIn" aria-checked="${st.keysIn}" title="Play along on a MIDI keyboard: its keys light up here and sound as a grand piano${st.keysIn ? `. ${text(keysState())}` : ""}"><span>MIDI keyboard${keys ? `<br><small class="ver">${text(keys)}</small>` : ""}</span><i></i></button>` : "",
           `<h3>Save</h3>`,
           st.notes.length ? `<button data-act="midi">Notes, as MIDI</button>` : "",
@@ -2587,7 +2768,7 @@ function moreMenu(view = "main") {
     if (d.act === "midi") return closePop(), saveMidi();
     if (d.act === "xml") return closePop(), saveFile(`${(st.score?.name ?? st.name).replace(/\.[^.]+$/, "")}.musicxml`, new TextEncoder().encode(page().xml), "application/vnd.recordare.musicxml+xml");
     if (d.act === "clearLoop") (st.loop = { a: null, b: null, on: false }), retune();
-    if (d.act === "clearMarks") (st.marks = []), saveSong(), draw();
+    if (d.act === "clearMarks") setMarks([]);
     setTimeout(() => moreMenu(view)); // stays open, showing the change
   }, view !== "main");
   const sense = pop.querySelector(".sense input");
@@ -2630,6 +2811,7 @@ function scene({ rate = 1, loop = false, near = false, start = false, still = fa
   const { a, b } = passage();
   st.rate = rest ? before.rate : rate;
   st.loop = rest ? before.loop : loop ? { a, b, on: true } : { a: null, b: null, on: false };
+  putMarks(rest ? before.marks : []);
   retune();
   const part = rest ? before.part : "piano";
   if (part !== st.part) setPart(part);
@@ -2658,13 +2840,13 @@ function dragging() {
 // A page makes no sound before the user's first click or key.
 const audible = () => navigator.userActivation?.hasBeenActive ?? true;
 const tour = makeTour({
-  state: () => ({ finding: st.notesState === "loading" || st.notesState === "finding", playing: st.playing, rate: st.rate, looping: looping(), part: st.part, midi: !!navigator.requestMIDIAccess, keyboard: keyboard(), demo: ghost }),
+  state: () => ({ finding: st.notesState === "loading" || st.notesState === "finding", playing: st.playing, rate: st.rate, looping: looping(), marked: sections().length > 0, part: st.part, midi: !!navigator.requestMIDIAccess, keyboard: keyboard(), demo: ghost }),
   scene,
   // In a low window a stop's scene brings up its panel.
   reach: (panel) => low.matches && !!panel && (panel !== "sheet" || !!page()),
   dragging,
   key: (id) => keymap[id] && keyLabel(keymap[id]),
-  enter: () => (before = { rate: st.rate, loop: st.loop, part: st.part }),
+  enter: () => (before = { rate: st.rate, loop: st.loop, part: st.part, marks: st.marks }),
   leave() {
     scene({ rest: true });
     before = null;
@@ -2688,21 +2870,23 @@ const setSemis = (v) => ((st.semis = clamp(v, -12, 12)), retune());
 const setCents = (v) => ((st.cents = clamp(v, -50, 50)), retune());
 // The bar line nearest a time, where the song has bars: the loop is set by them.
 function barNear(t, after = -Infinity, before = Infinity) {
-  if (!st.bars.length || t < st.bars[0] - 1 || t > st.bars.at(-1) + 1) return t; // outside the score
+  const bars = songBars();
+  if (!bars.length || t < bars[0] - 1 || t > bars.at(-1) + 1) return t; // outside the score
   let best = t;
-  let gap = Infinity;
-  for (const bar of st.bars) if (bar > after && bar < before && Math.abs(bar - t) < gap) [best, gap] = [bar, Math.abs(bar - t)];
+  let gap = measures()?.length ?? Infinity; // where none is marked, the time stays
+  for (const bar of bars) if (bar > after && bar < before && Math.abs(bar - t) < gap) [best, gap] = [bar, Math.abs(bar - t)];
   return best;
 }
 // The loop moved along: by a bar where the song has bars, else by its length.
 function moveLoop(way) {
   if (!loopReady()) return;
   let { a, b } = st.loop;
-  const i = st.bars.indexOf(a);
-  const j = st.bars.indexOf(b);
+  const bars = songBars();
+  const i = bars.indexOf(a);
+  const j = bars.indexOf(b);
   if (i >= 0 && j >= 0) {
-    if (i + way < 0 || j + way >= st.bars.length) return;
-    [a, b] = [st.bars[i + way], st.bars[j + way]];
+    if (i + way < 0 || j + way >= bars.length) return;
+    [a, b] = [bars[i + way], bars[j + way]];
   } else {
     const by = way * (b - a);
     if (a + by < 0 || b + by > st.duration) return;
@@ -2729,28 +2913,207 @@ function setEdge(edge) {
   retune();
 }
 // Why there is no loop to turn on, and how to make one.
-function noLoop() {
+function noLoop(why = "No loop yet: drag along the waveform, or use the A button where it starts and B where it ends.") {
   const button = [$("loopOn"), $("loopChip")].find((el) => el.getClientRects().length);
-  openPop(button, "<p>No loop yet: drag along the waveform, or press A where it starts and B where it ends.</p>", () => {});
+  openPop(button, `<p>${why}</p>`, () => {});
 }
 function toggleLoop() {
   if (!loopReady()) return noLoop();
   st.loop.on = !st.loop.on;
   retune();
 }
-// The marker the play head is on, if any.
-const markHere = (t = position()) => st.marks.find((m) => Math.abs(m.t - t) < 0.1);
-// The marker button: adds a marker at the play head, or removes the one it
-// is on (the button is lit then; a click on a marker's label goes to it).
-function toggleMark(t = position(), here = markHere(t)) {
-  if (!st.duration) return;
-  if (here) st.marks = st.marks.filter((m) => m !== here);
-  else {
-    st.marks.push({ t });
-    st.marks.sort((a, b) => a.t - b.t);
-  }
-  saveSong();
+
+/* ---------- The marks ---------- */
+
+let marksVersion = 0; // counts their changes, for the layers' keys
+let marksBefore = []; // the marks before each change, to undo it
+function showMarks(marks) {
+  st.marks = marks;
+  marksVersion++;
   draw();
+}
+// The marks changed, for good. `step`: undone on its own, not with the change before it.
+function setMarks(marks, step = true) {
+  if (marks === st.marks) return;
+  if (step) marksBefore.push(st.marks);
+  showMarks(marks);
+  ownTempo();
+  saveSong();
+  render();
+  metroAgain();
+  if (partsOpen()) drawParts();
+  tour.refresh();
+}
+// Other marks in place of these, with nothing to undo.
+function putMarks(marks) {
+  marksBefore = [];
+  showMarks(marks);
+  ownTempo();
+  render();
+  metroAgain();
+  if (partsOpen()) drawParts();
+  editAgain();
+}
+function undoMark() {
+  if (!marksBefore.length) return;
+  setMarks(marksBefore.pop(), false);
+  editAgain();
+}
+// The same song open in another tab: its marks are taken as they change there, or this
+// tab's next save would put back the ones it had.
+addEventListener("storage", (e) => {
+  if (!st.key || e.key !== `learnote:song:${st.key}` || !e.newValue) return;
+  const marks = marksOf(JSON.parse(e.newValue));
+  if (before) before.marks = marks; // put back after the tour
+  else if (JSON.stringify(marks) !== JSON.stringify(st.marks)) putMarks(marks);
+});
+// At what is heard now: the sound comes out a little after the audio clock's time.
+function markNow(kind) {
+  if (!st.duration) return;
+  const t = position(st.ctx && st.ctx.currentTime - (st.ctx.outputLatency || 0));
+  if (kind === "note") editPart({ t, kind });
+  else if (kind === "chord") editPart(spans(kind).find(({ a }) => Math.abs(a - beatNear(t)) < 0.1)?.mark ?? { t: beatNear(t), kind });
+  else setMarks(addMark(st.marks, kind, t));
+}
+let ofMeasures = { marks: null };
+function measures() {
+  if (ofMeasures.marks !== st.marks) ofMeasures = { marks: st.marks, found: measuresOf(st.marks) };
+  return ofMeasures.found;
+}
+// The bars the loop and the notes go by: the ones marked, else the file's or the ones heard.
+const songBars = () => measures()?.bars ?? st.bars;
+// The beat a chord goes on: of the marked measures or a file's, near enough to them. The bars
+// heard are a guess: there it stays where it is put.
+function beatNear(t) {
+  const beats = marked()?.beats ?? (paper()?.source?.meters[0].guessed ? null : songBeats());
+  const bars = songBars();
+  if (!beats?.length || !(t > bars[0] - 1 && t < bars.at(-1) + 1)) return t;
+  return beats.reduce((best, { at }) => (Math.abs(at - t) < Math.abs(best - t) ? at : best), Infinity);
+}
+// How far the chords' names are from the recording's: they follow the pitch as the notes do.
+const chordShift = () => (st.followPitch ? Math.round(semitones()) : 0);
+// The sections, the notes or the chords, each up to the next: { mark, a, b, name, color }.
+let ofSpans = { marks: null };
+function spans(kind) {
+  const { marks, duration } = st;
+  const shift = chordShift();
+  if (ofSpans.marks !== marks || ofSpans.duration !== duration || ofSpans.shift !== shift) ofSpans = { marks, duration, shift };
+  if (ofSpans[kind]) return ofSpans[kind];
+  const list = marks.filter((m) => m.kind === kind);
+  const own = kind === "section" ? partColors(list, PART_COLORS) : [];
+  return (ofSpans[kind] = list.map((mark, i) => ({ mark, a: mark.t, b: list[i + 1]?.t ?? duration, name: kind === "chord" ? moveChord(mark.name, shift) : mark.name || `Section ${i + 1}`, color: own[i] })));
+}
+const sections = () => spans("section");
+// The loop's colour: that of the section it is, else its own.
+const loopColor = () => colors[`part-${sections().find(({ a, b }) => a === st.loop.a && b === st.loop.b)?.color}`];
+const loopsPart = ({ a, b }) => looping() && st.loop.a === a && st.loop.b === b;
+// Loops a section, or no longer.
+function loopPart(part) {
+  st.loop = { a: part.a, b: part.b, on: !loopsPart(part) };
+  retune();
+  if (looping() && (position() < part.a || position() >= part.b)) seek(part.a);
+}
+
+// The one at the play head.
+function loopHere() {
+  const now = position();
+  const part = sections().findLast(({ a }) => now >= a);
+  part ? loopPart(part) : noLoop("No section here: mark one where it starts, with the flag on the waveform.");
+}
+
+// The flag's popover: what marks the song at the play head, and the sections with the notes. It stays open,
+// and the shortcuts work, while the song plays.
+const PEN = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></svg>`;
+const UNDO = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11h-4"/></svg>`;
+const partsOpen = () => !pop.classList.contains("hidden") && !!pop.querySelector("[data-parts]");
+const undoHtml = () => `<button data-undo title="Undo the last change (Ctrl+Z)" aria-label="Undo the last change"${marksBefore.length ? "" : " disabled"}>${UNDO}</button>`;
+const listed = () => [...sections(), ...spans("note")].sort((p, q) => p.a - q.a);
+function partsHtml() {
+  const rows = listed().map(
+    (part, i) =>
+      `<div class="part ${part.mark.kind}"${part.color ? ` style="--c:var(--part-${part.color})"` : ""}><button data-go="${i}"><span class="num">${fmt(part.a, false)}</span><span>${text(part.name)}</span></button><button data-edit="${i}" title="Edit" aria-label="Edit ${text(part.name)}">${PEN}</button>${
+        part.mark.kind === "section" ? `<button data-loop="${i}" title="Loop this section" aria-label="Loop ${text(part.name)}" aria-pressed="${loopsPart(part)}">${$("loopOn").innerHTML}</button>` : ""
+      }</div>`,
+  );
+  const how = ["section", "measure", "beat", "note", "chord"].filter((id) => keymap[id]).map((id) => `<b>${text(keyLabel(keymap[id]))}</b> ${id}`);
+  return `<div class="adds" data-parts><button data-add="section">+ Section</button><button data-add="measure">+ Measure</button><button data-add="beat">+ Beat</button><button data-add="note">+ Note</button><button data-add="chord">+ Chord</button>${undoHtml()}</div>${
+    rows.length ? `<div class="list">${rows.join("")}</div>` : `<p class="dim">Mark where each part starts, while the song plays.${how.length ? `<br>Keys: ${how.join(", ")}.` : ""}</p>`
+  }`;
+}
+function openParts() {
+  openPop($("marks"), partsHtml(), (d) => {
+    if (d.add) return markNow(d.add);
+    if (d.undo !== undefined) return undoMark();
+    const part = listed()[+(d.go ?? d.edit ?? d.loop)];
+    if (d.go) return seek(part.a);
+    if (d.edit) return editPart(part.mark);
+    loopPart(part);
+    drawParts();
+  });
+  showPart(position());
+}
+// The same popover after a change, in its place, the focus on the same entry.
+function drawParts() {
+  const focus = pop.contains(document.activeElement) && JSON.stringify(document.activeElement.dataset);
+  const down = pop.querySelector(".list")?.scrollTop ?? 0;
+  pop.innerHTML = partsHtml();
+  const list = pop.querySelector(".list");
+  if (list) list.scrollTop = down;
+  if (focus) (popItems().find((item) => JSON.stringify(item.dataset) === focus) ?? pop).focus({ preventScroll: true });
+  showPart(position());
+}
+// The section playing, told apart in the list.
+function showPart(now) {
+  if (!partsOpen()) return;
+  const at = String(listed().findIndex(({ mark, a, b }) => mark.kind === "section" && now >= a && now < b));
+  const was = pop.querySelector("[aria-current]");
+  if (was?.dataset.go === at) return;
+  was?.removeAttribute("aria-current");
+  const row = pop.querySelector(`[data-go="${at}"]`);
+  row?.setAttribute("aria-current", "true");
+  row?.scrollIntoView({ block: "nearest" });
+}
+// A section's name and colour, a note's text or a chord's name, kept as they change: a note or a chord with none isn't there.
+const NAMES_OF_PARTS = ["Intro", "Verse", "Pre-chorus", "Chorus", "Bridge", "Solo", "Interlude", "Outro"];
+function editPart(mark) {
+  const part = () => sections().find((p) => p.mark === mark);
+  const section = mark.kind === "section";
+  const field = section
+    ? `<label class="line field">Name<input type="text" value="${text(mark.name ?? "")}" maxlength="40" autocomplete="off" placeholder="Section ${sections().indexOf(part()) + 1}" list="partNames"></label><datalist id="partNames">${NAMES_OF_PARTS.map((name) => `<option value="${name}">`).join("")}</datalist><div class="line swatches">Color<div role="group" aria-label="Color">${PART_COLORS.map((name) => `<button data-color="${name}" title="${name}" aria-label="${name}" aria-pressed="${name === part()?.color}" style="--c:var(--part-${name})"></button>`).join("")}</div></div>`
+    : mark.kind === "chord"
+      ? `<label class="line field">Chord<input type="text" value="${text(moveChord(mark.name ?? "", chordShift()))}" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dm7"></label>`
+      : `<label class="line field">Note<input type="text" value="${text(mark.name ?? "")}" maxlength="200" autocomplete="off" placeholder="At ${fmt(mark.t)}"></label>`;
+  const html = `<div class="adds" data-part="${mark.kind} ${mark.t}"><button data-back>\u2039 Back</button>${undoHtml()}</div>${field}<div class="adds">${section ? `<button data-act="loop">Loop</button>` : ""}<button data-act="remove">Remove</button></div>`;
+  openPop($("marks"), html, (d) => {
+    if (d.undo !== undefined) return undoMark();
+    if (d.color) return change({ ...mark, color: d.color });
+    if (d.act === "loop") return loopPart(part()), closePop();
+    if (d.act === "remove" && st.marks.includes(mark)) setMarks(changeMark(st.marks, mark));
+    openParts();
+  });
+  let first = true; // the whole edit is undone at once
+  const change = (next) => {
+    if (!section && !next.name && !st.marks.includes(mark)) return;
+    const marks = next.color === mark.color ? st.marks : colorPart(st.marks, mark, next.color);
+    setMarks(changeMark(marks, marks[st.marks.indexOf(mark)], section || next.name ? next : undefined), first);
+    mark = next;
+    for (const item of pop.querySelectorAll("[data-color]")) item.setAttribute("aria-pressed", String(item.dataset.color === part().color));
+    first = false;
+    pop.querySelector("[data-undo]").disabled = false;
+  };
+  const input = pop.querySelector("input");
+  input.oninput = () => {
+    const name = input.value.trim();
+    change({ ...mark, name: (mark.kind === "chord" ? moveChord(name, -chordShift()) : name) || undefined });
+  };
+  input.select();
+}
+// What is being edited after its marks changed under it, or the list if it is gone.
+function editAgain() {
+  const key = !pop.classList.contains("hidden") && pop.querySelector("[data-part]")?.dataset.part;
+  if (!key) return;
+  const part = [...listed(), ...spans("chord")].find(({ mark }) => `${mark.kind} ${mark.t}` === key);
+  part ? editPart(part.mark) : openParts();
 }
 
 // The file picker, for songs or for MIDI files alone.
@@ -2810,6 +3173,7 @@ addEventListener("keydown", (e) => e.key === "Escape" && sheet && !e.target.clos
 function setBeats(b) {
   st.metro.beats = b;
   store.set("beats", b);
+  ownTempo();
   render();
 }
 on("metroOn", metroToggle);
@@ -2866,7 +3230,7 @@ on("semiDown", () => setSemis(st.semis - 1));
 on("semiUp", () => setSemis(st.semis + 1));
 on("zoomIn", () => zoom(1.6));
 on("zoomOut", () => zoom(1 / 1.6));
-on("addMark", () => toggleMark());
+on("marks", openParts);
 on("fitSong", fitSong);
 on("fitLoop", fitLoop);
 on("brand", () => moreMenu());
@@ -2915,6 +3279,7 @@ for (const id of ["speedDown", "speedUp", "centDown", "centUp", "bpmDown", "bpmU
 }
 
 document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && !e.target.closest("[type=text], .typing")) return e.preventDefault(), undoMark();
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (capturing) {
     // The menu is waiting for a shortcut's new key; Escape, Tab and Enter leave it as it was.
@@ -2929,8 +3294,9 @@ document.addEventListener("keydown", (e) => {
   if (field && !(field.type === "range" && !/^(Arrow|Page|Home|End)/.test(e.key))) return; // a slider keeps only the keys that move it
   const idOf = (key) => Object.keys(keymap).find((id) => keymap[id] === key);
   // "=" is "+" without Shift on many keyboards.
-  const id = idOf(keyName(e)) ?? (e.key === "=" ? idOf("+") : undefined);
-  if (!id) return;
+  const key = keyName(e);
+  const id = idOf(key) ?? (e.key === "=" ? idOf("+") : /^Shift\+[a-z]$/.test(key) ? idOf(key.slice(6)) : undefined);
+  if (!id || (e.repeat && ["section", "measure", "beat", "note", "chord", "loopPart"].includes(id))) return; // a key held down marks, or loops, once
   e.preventDefault();
   if (e.target.closest("button") && e.key === " ") e.target.blur();
   ACTIONS[id][1]();

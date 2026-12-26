@@ -1,5 +1,5 @@
 // The splash of a first visit, over the demo while it loads, and the tour, which follows
-// it by itself: six stops on the demo, what each is about left bright, a small card beside
+// it by itself: seven stops on the demo, what each is about left bright, a small card beside
 // it. Each stop asks for its most common action on the real controls, shows the way with a
 // halo on the one to press or a line along the drag, and says so once it is done. The
 // card tells another way, and does it for who asks.
@@ -44,7 +44,16 @@ const STOPS = [
     drag: true,
     done: ({ looping }) => looping,
     say: ({ did }) => (did ? "It repeats until you know it" : "Drag to loop the hard part"),
-    or: ({ did }) => (did ? "" : "or press A, then B"),
+    or: ({ did }) => (did ? "" : "or use the A and B buttons"),
+  },
+  {
+    at: ["#pop", "#wave"],
+    lit: "#wave",
+    scene: { panel: "wave", rate: 0.5, near: true, start: true },
+    press: ["#marks", "#pop [data-add=section]"],
+    done: ({ marked }) => marked,
+    say: ({ did }) => (did ? "Marked: name it or loop it" : "Press the flag to mark a section"),
+    or: ({ did }) => (did ? "The flag adds notes and chords too" : "or press {section}"),
   },
   {
     at: ["#sheet"],
@@ -106,7 +115,7 @@ export function makeTour(app) {
   const target = (stop) => stop.at.map(shown).find(Boolean);
   const watch = new ResizeObserver(() => place());
 
-  // The card goes under what the stop is about, else above it: over the views only, never
+  // The card goes under what the stop is about, else above or beside it: over the views only, never
   // over the header, the dock or a panel open from it.
   function place() {
     if (now < 0) return;
@@ -121,7 +130,8 @@ export function makeTour(app) {
     const below = Math.max(first, r.bottom + GAP);
     const top = below <= last ? below : Math.min(last, r.top - GAP - h);
     card.style.top = `${Math.max(MARGIN, top >= first ? top : last)}px`;
-    card.style.left = `${clamp(r.left + r.width / 2 - w / 2, MARGIN, innerWidth - w - MARGIN)}px`;
+    const side = r.left - GAP - w;
+    card.style.left = `${top < first && side >= MARGIN ? side : clamp(r.left + r.width / 2 - w / 2, MARGIN, innerWidth - w - MARGIN)}px`;
     if (guiding && stops[now].press) guide(); // what it opens is open, or closed again
     else if (aimed) aim(aimed);
   }
@@ -159,12 +169,19 @@ export function makeTour(app) {
   function pulse(selector, once) {
     aimed = selector;
     aim(selector);
+    seen(shown(selector));
     halo.className = "";
     for (const old of halo.getAnimations()) old.cancel();
     halo.animate({ opacity: [0.35, 1, 0.35] }, { duration: once ? PRESS : 2400, iterations: once ? 1 : Infinity, easing: "ease-in-out" });
   }
+  // Controls there only under the mouse are seen while the halo is on one (`.aimed`).
+  function seen(el) {
+    document.querySelector(".aimed")?.classList.remove("aimed");
+    el?.classList.add("aimed");
+  }
   function endGesture() {
     gesture++;
+    seen();
     guiding = held = false;
     aimed = "";
     halo.className = trail.className = "hidden";

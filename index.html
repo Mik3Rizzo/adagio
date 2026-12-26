@@ -18,10 +18,12 @@
 /* Colour roles. Blue (accent): the player and you, so pressed controls, the played part, the loop.
    Teal (accent2): the right hand only. Coral (accent3): the left hand only.
    Amber (warn): the notes' badge, when something could not be worked out.
-   Neutral greys: reference points, so the play head, the waveform, the ruler and the markers.
+   Yellow, green, purple and pink (part-*): what the user gives a section, and the loop that is that section.
+   Neutral greys: reference points, so the play head, the waveform, the ruler and the marks.
    The logo is a lowercase a drawn as a half note, the long slow note, followed by the two dots of a repeat sign. */
 --accent2:light-dark(#1fa99b,#2dd4bf);--accent3:light-dark(#f0705c,#ff8a7a);--right:var(--accent2);--left:var(--accent3);
 --warn:light-dark(#8a5a00,#f5c451);--warn-bg:light-dark(#fdf0cf,#3a2f14);
+--part-yellow:light-dark(#c79a00,#e6c34d);--part-green:light-dark(#5b9a2f,#93c95f);--part-purple:light-dark(#8a56d8,#b48cf5);--part-pink:light-dark(#d1479b,#f089c4);
 --hover-key:light-dark(#d9dde3,#c7ccd4);
 /* The dock: its segments, the darker wells inside them, the strip that opens a segment. */
 --dock:light-dark(#ffffff,#22262d);--inset:light-dark(#d9dee5,#14171b);--strip:light-dark(#e3e8ee,#2d333e);
@@ -153,8 +155,9 @@ header{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,540px
 main{--wave:clamp(92px,19vh,156px);flex:1;display:flex;flex-direction:column;gap:8px;margin:8px var(--gap) 0;min-height:0;position:relative}
 /* Piano and guitar together make a tall sheet: the waveform gives it some room. */
 @media(max-height:900px){body:has(#part[data-now=both]) main:not(:has(#sheet.hidden)){--wave:76px}}
+/* The sections' lane (LANE in app.js), over the waveform's times. */
 /* The waveform and the whole song under it nearly touch, with small corners where they meet. */
-#wave{flex:0 0 var(--wave);min-height:0;margin-bottom:-4px;display:block;width:100%;border-radius:14px 14px 8px 8px;touch-action:none;cursor:text}
+#wave{flex:0 0 calc(var(--wave) + var(--lane,0px) + var(--chords,0px));min-height:0;margin-bottom:-4px;display:block;width:100%;border-radius:14px 14px 8px 8px;touch-action:none;cursor:text}
 main:has(#roll.hidden):has(#sheet.hidden) #wave{flex:1}
 /* The sheet music, a card like the roll, in the app's colours, above it; the notes playing take their hand's colour. */
 #sheet{flex:0 1 auto;height:170px;min-height:120px;padding-right:30px;overflow:hidden;position:relative;background:var(--roll);border-radius:14px;cursor:pointer}
@@ -185,14 +188,14 @@ main:has(#roll:hover,#badge:hover,.eye[data-show=roll]:is(:hover,:focus-visible)
 #badge.warn{background:var(--warn-bg);color:var(--warn)}
 #badge .i{width:14px;height:14px}
 #badge:not(.warn) .i{display:none}
-/* Zoom and markers: a small pill like the dock's, in the waveform's bottom right corner, seen like the eyes only while the mouse is there. */
-.zoom{flex:none;align-self:flex-end;position:relative;right:8px;height:30px;margin:-42px 0 4px;display:flex;gap:2px;background:var(--dock);border-radius:15px;padding:2px;touch-action:none}
+/* Zoom and marks: a small pill like the dock's, in the waveform's bottom right corner, seen like the eyes only while the mouse is there. */
+.zoom{flex:none;align-self:flex-end;position:relative;right:8px;height:30px;margin:calc(-42px - var(--chords,0px)) 0 calc(4px + var(--chords,0px));display:flex;gap:2px;background:var(--dock);border-radius:15px;padding:2px;touch-action:none}
 /* No waveform: the strip has the times and the play head; the pill goes with the waveform. */
 main:has(#wave.hidden) #over{height:56px}
 main:has(#wave.hidden) .zoom{display:none}
 @media(hover:hover){
   .zoom{opacity:0;transition:opacity .12s}
-  main:has(#wave:hover,#over:hover,.zoom:hover) .zoom,.zoom:has(:focus-visible){opacity:1}
+  main:has(#wave:hover,#over:hover,.zoom:hover) .zoom,.zoom:has(:focus-visible,[aria-expanded=true],.aimed){opacity:1}
 }
 /* A low window has room for one large panel (see `shows` in app.js): the strip in place of the waveform, a lower header. */
 @media(max-height:560px){
@@ -208,21 +211,22 @@ main:has(#wave.hidden) .zoom{display:none}
 .zoom svg.i{width:16px;height:16px}
 /* Fit the view: a frame around the song's wave, or around the loop's coloured block. */
 .zoom .lp{fill:var(--loop-edge);stroke:none}
-/* Dividers between hide, fit, markers and zoom. */
+/* Dividers between hide, fit, marks and zoom. */
 .zoom{align-items:center}
-#fitSong::before,#addMark::before,#zoomOut::before{content:"";position:absolute;left:-3px;top:5px;bottom:5px;width:1px;background:var(--line)}
-#fitSong,#addMark,#zoomOut{position:relative;margin-left:5px}
+#fitSong::before,#marks::before,#zoomOut::before{content:"";position:absolute;left:-3px;top:5px;bottom:5px;width:1px;background:var(--line)}
+#fitSong,#marks,#zoomOut{position:relative;margin-left:5px}
 .drop{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 12%,transparent);border:2px dashed var(--accent);border-radius:12px;font-weight:700;color:var(--accent);pointer-events:none}
-.tip{position:absolute;z-index:5;pointer-events:none;background:var(--ink);color:var(--panel);font-size:var(--fs-s);padding:3px 8px;border-radius:6px;white-space:nowrap}
+.tip{position:absolute;z-index:5;pointer-events:none;background:var(--ink);color:var(--panel);font-size:var(--fs-s);padding:3px 8px;border-radius:6px;width:max-content;max-width:min(360px,100%);overflow-wrap:anywhere}
+#whole{padding:8px 12px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 </style>
 <main id="view">
   <button class="eye" data-show="wave"><span>Waveform</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/><path class="off" d="M4 4l16 16"/></svg></button>
-  <canvas id="wave" aria-label="Waveform: click to jump, drag to set a loop"></canvas>
+  <canvas id="wave" aria-label="Waveform: click to jump, drag to set a loop; the sections and notes are in the flag's list"></canvas>
   <div class="zoom">
     <button data-show="wave" title="Hide the waveform" aria-label="Hide the waveform"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></svg></button>
     <button id="fitSong" data-key="fitSong" title="Fit the view to the whole song" aria-label="Fit the view to the whole song"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4M9 10.5v3M12 8v8M15 10.5v3"/></svg></button>
     <button id="fitLoop" data-key="fitLoop" title="Fit the view to the loop" aria-label="Fit the view to the loop"><svg class="i" viewBox="0 0 24 24"><rect class="lp" x="8.5" y="8" width="7" height="8" rx="1"/><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></svg></button>
-    <button id="addMark" aria-pressed="false" title="Add a marker" aria-label="Add or remove a marker"><svg class="i" viewBox="0 0 24 24"><path d="M6 21V4h11l-2 4 2 4H6"/></svg></button>
+    <button id="marks" title="Marks and notes" aria-label="Marks and notes" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24"><path d="M6 21V4h11l-2 4 2 4H6"/></svg></button>
     <button id="zoomOut" data-key="zoomOut" title="Zoom out" aria-label="Zoom out"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
     <button id="zoomIn" data-key="zoomIn" title="Zoom in" aria-label="Zoom in"><svg class="i" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
   </div>
@@ -234,6 +238,7 @@ main:has(#wave.hidden) .zoom{display:none}
   <canvas id="roll" aria-label="Piano roll of the song's notes"></canvas>
   <div id="drop" class="drop hidden">Drop a song, or a song and its companion</div>
   <div id="tip" class="tip hidden"></div>
+  <div id="whole" class="tip hidden" role="status"></div>
   <div id="busy" class="hidden" role="status" aria-live="polite"><i></i><span></span></div>
 </main>
 
@@ -472,6 +477,27 @@ footer{padding:14px var(--gap) 16px;--seg:68px;--b:52px;--bw:44px;--play:88px;--
 .pop .sw i::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .12s}
 .pop .sw[aria-checked=true] i{background:var(--accent)}
 .pop .sw[aria-checked=true] i::after{transform:translateX(12px);background:var(--accent-ink)}
+/* The marks: what adds them, the sections, a section's fields. */
+.pop:has(.adds){width:320px}
+.pop .adds{display:flex;gap:6px;padding:4px}
+.pop .adds button{flex:1;width:auto;justify-content:center;background:var(--inset);font-weight:600}.pop .adds button:hover{background:var(--strip)}
+.pop .adds [data-add]{flex:auto;padding:0 6px;white-space:nowrap}.pop .adds [data-undo]{flex:none;margin-left:auto;padding:0}
+.pop .adds[data-parts]{display:grid;grid-template-columns:repeat(3,1fr)}.pop .adds[data-parts] [data-undo]{margin:0;width:100%}
+.pop .adds [data-back]{flex:none;padding:0 10px 0 6px;background:none}
+.pop .list{max-height:min(264px,40vh);overflow-y:auto}
+.pop .part{display:flex;gap:2px}
+.pop .part button{flex:none;width:36px;min-width:36px;padding:0;justify-content:center;color:var(--muted)}.pop .part button[aria-pressed=true]{color:var(--accent-ink)}
+.pop .part [data-go]{flex:1;width:auto;padding:4px 6px 4px 10px;justify-content:flex-start;gap:10px;color:inherit}
+.pop .part [data-go] span:last-child{overflow-wrap:anywhere}
+.pop .part .num{flex:none;color:var(--muted);font-size:var(--fs-s)}.pop .part.note [data-go]{color:var(--muted);font-size:var(--fs-s)}
+.pop .part [aria-current]{background:var(--panel2);font-weight:700}
+.pop .part .i{width:17px;height:17px}
+.pop .part.section [data-go]{box-shadow:inset 4px 0 var(--c,transparent)}
+.pop .field{cursor:default}
+.pop .line.swatches div{background:none;padding:0;gap:4px}
+.pop .line.swatches button[data-color]{width:32px;min-width:32px;min-height:32px;padding:0;border-radius:50%;background:var(--c,var(--line));background-clip:content-box;padding:6px;border:2px solid transparent}
+.pop .line.swatches button[data-color][aria-pressed=true]{border-color:var(--ink)}
+.pop .field input{flex:0 1 190px;height:var(--ctl);padding:0 10px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px}
 .pop .keys{font-size:var(--fs-s);padding-top:1px;padding-bottom:1px}
 .pop .keys button{min-width:var(--ctl-s);padding:0 8px;justify-content:center;white-space:nowrap}
 </style>

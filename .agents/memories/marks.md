@@ -1,0 +1,13 @@
+# Marks
+- The user's sections, measures and beats, placed by hand with Transcribe!'s keys `S`, `M`, `B`, never by the app (user ruling); a section starts a measure too. Undo is Ctrl+Z, not a shortcut that can be changed.
+- Notes are marks of kind `note`, free: at any point, never merged with a mark nor counted among the measures; a section has a name and a colour only (user ruling). A note with no text isn't kept.
+- Chords are marks of kind `chord`, saved as they are in the recording and shown moved by `chordShift` (the pitch, while the notes follow it); what is typed is in the key heard. They go on the nearest beat of the marked measures or a file's bars, never of the heard ones, a guess (`beatNear`).
+- `st.marks` is never changed in place: `setMarks` (undo, tempo, saving) or, while dragging, `showMarks`; what is worked out from it is cached by its identity.
+- A song is saved whole (`saveSong`), so another tab with it open takes the marks from the `storage` event: without that its next save drops them.
+- Measures count from two of them within `LONGEST`, one at least not a section (`measuresOf`): then `songBars()` is theirs in place of `st.bars` for the loop, the metronome and the roll. The sheet keeps its own bars and `st.bpmSong`.
+- A measure with no beats marked has as many as the last finished one that has some, else the metronome's.
+- Tempo: `st.bpmSong` read or heard, `st.bpmFound` the marked measures' or else that; the metronome follows the marks while the tempo shown is within 5 % of theirs.
+- `markNow` takes `outputLatency` off: the mark goes where the song is heard, not where the audio clock is.
+- Sections and notes have a lane each over the times and chords one along the waveform's bottom, there once there is one (`lanes`, `chordLane`), none with the waveform hidden (user ruling); a note too long for its block is shortened, and a click opens it whole; a click goes to a block's start, a double click loops a section and edits a note or a chord (user ruling), never a click alone.
+- Sections get their colours by themselves (`partColors`): one for each name, in order; `color` is saved only once picked, and goes to all of that name (user ruling). They are `PART_COLORS`, each a `--part-<name>`, kept off the colours of the player and the hands; a loop with exactly a section's ends takes its colour (`loopColor`), on the canvases only.
+- The flag (`#marks`) lists the sections and the notes, not the chords, the way to mark on a phone; its list is the one popover that lets the player's shortcuts through (`partsOpen`).
