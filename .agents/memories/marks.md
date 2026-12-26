@@ -1,5 +1,6 @@
 # Marks
 - The user's sections, measures and beats, placed by hand with Transcribe!'s keys `S`, `M`, `B`, never by the app (user ruling); a section starts a measure too. Undo is Ctrl+Z, not a shortcut that can be changed.
+- A section runs until the next one starts, with no end of its own; with the loop on, a new one is the loop (`addSection`), and what was playing at its end goes on after it (user ruling). A loop that is a section already is split at the play head.
 - Notes are marks of kind `note`, free: at any point, never merged with a mark nor counted among the measures; a section has a name and a colour only (user ruling). A note with no text isn't kept.
 - Chords are marks of kind `chord`, saved as they are in the recording and shown moved by `chordShift` (the pitch, while the notes follow it); what is typed is in the key heard. They go on the nearest beat of the marked measures or a file's bars, never of the heard ones, a guess (`beatNear`).
 - `st.marks` is never changed in place: `setMarks` (undo, tempo, saving) or, while dragging, `showMarks`; what is worked out from it is cached by its identity.

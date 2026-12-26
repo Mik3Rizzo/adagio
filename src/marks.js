@@ -26,6 +26,34 @@ export function addMark(marks, kind, t) {
 }
 
 /**
+ * A section added from `a` to `b`, in place of those that start in between. What was there at `b`
+ * goes on after it, by a section of the same name. When from `a` to `b` is a section already, the
+ * marks as they are.
+ * @param {Mark[]} marks
+ * @param {number} a
+ * @param {number} b
+ * @param {number} duration
+ */
+export function addSection(marks, a, b, duration) {
+  const at = (t) => (m) => Math.abs(m.t - t) < SAME;
+  const sections = marks.filter((m) => m.kind === "section");
+  const first = sections.find(at(a));
+  const next = sections.find(at(b));
+  const last = sections.findLast((m) => m.t < b && m !== next); // the one playing up to `b`
+  const toEnd = b > duration - SAME;
+  if (first && first === last && (next || toEnd)) return marks;
+  const others = marks
+    .filter((m) => !starts(m) || !(at(a)(m) || at(b)(m)))
+    .map((m) => (m.kind === "section" && m.t > a && m.t < b ? { t: m.t, kind: "measure" } : m)); // it started a measure too
+  const measured = marks.some((m) => m.kind === "measure");
+  return sorted([
+    ...others.filter((m) => measured || m.kind !== "measure"),
+    first && first !== last ? { ...first, t: a } : { t: a, kind: "section" },
+    ...(toEnd ? [] : [{ ...(next ?? last), t: b, kind: "section" }]),
+  ]);
+}
+
+/**
  * A mark moved to `t`. Dropped within `near` seconds of another, the two become one, of the
  * higher kind and at the other's time; two sections stay two, a note never becomes one with another, and a chord takes the place of
  * the one that was there.

@@ -9,7 +9,7 @@ import { isBackup, readBackup, writeBackup } from "./backup.js";
 import { assignHands } from "./hands.js";
 import { handsFromTracks, isMidi, readMidi, tempoPlayed, untimed } from "./score.js";
 import { engrave, fitGrid } from "./engrave.js";
-import { addMark, beatsOf, changeMark, colorPart, isMark, measuresOf, moveChord, moveMark, partColors } from "./marks.js";
+import { addMark, addSection, beatsOf, changeMark, colorPart, isMark, measuresOf, moveChord, moveMark, partColors } from "./marks.js";
 import { makeTour } from "./tour.js";
 
 const VERSION = "0.3.0"; // the release: its notes are changelog/<version>.json
@@ -3040,9 +3040,14 @@ addEventListener("storage", (e) => {
   if (before) before.marks = marks; // put back after the tour
   else if (JSON.stringify(marks) !== JSON.stringify(st.marks)) putMarks(marks);
 });
-// At what is heard now: the sound comes out a little after the audio clock's time.
+// At what is heard now: the sound comes out a little after the audio clock's time. A section
+// is the loop, when it is on and isn't one already.
 function markNow(kind) {
   if (!st.duration) return;
+  if (kind === "section" && looping()) {
+    const marks = addSection(st.marks, st.loop.a, st.loop.b, st.duration);
+    if (marks !== st.marks) return setMarks(marks);
+  }
   const t = position(st.ctx && st.ctx.currentTime - (st.ctx.outputLatency || 0));
   if (kind === "note") editPart({ t, kind });
   else if (kind === "chord") editPart(spans(kind).find(({ a }) => Math.abs(a - beatNear(t)) < 0.1)?.mark ?? { t: beatNear(t), kind });
@@ -3109,7 +3114,7 @@ function partsHtml() {
       }</div>`,
   );
   const how = ["section", "measure", "beat", "note", "chord"].filter((id) => keymap[id]).map((id) => `<b>${text(keyLabel(keymap[id]))}</b> ${id}`);
-  return `<div class="adds" data-parts><button data-add="section">+ Section</button><button data-add="measure">+ Measure</button><button data-add="beat">+ Beat</button><button data-add="note">+ Note</button><button data-add="chord">+ Chord</button>${undoHtml()}</div>${
+  return `<div class="adds" data-parts><button data-add="section" title="From here on; with the loop on, the loop">+ Section</button><button data-add="measure">+ Measure</button><button data-add="beat">+ Beat</button><button data-add="note">+ Note</button><button data-add="chord">+ Chord</button>${undoHtml()}</div>${
     rows.length ? `<div class="list">${rows.join("")}</div>` : `<p class="dim">Mark where each part starts, while the song plays.${how.length ? `<br>Keys: ${how.join(", ")}.` : ""}</p>`
   }`;
 }
