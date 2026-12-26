@@ -26,7 +26,8 @@ https://github.com/user-attachments/assets/caed6edf-ecf9-4a88-90ee-c96ec1b51e1f
 - **Practise one hand** at a time on the piano.
 - **Keep time** with a metronome at the song's own tempo.
 
-Your songs, loops and marks are remembered.
+Your songs, loops and marks are remembered. Export your marks to one file to move
+them to another computer.
 
 ## Companion files
 

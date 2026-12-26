@@ -5,6 +5,7 @@
 // version, from a public host (jsDelivr), and sw.js keeps it for offline use.
 const STRETCH = "https://cdn.jsdelivr.net/npm/signalsmith-stretch@1.3.2/SignalsmithStretch.mjs";
 import { isBlackKey, minFramesFor, RATE } from "./notes.js";
+import { isBackup, readBackup, writeBackup } from "./backup.js";
 import { assignHands } from "./hands.js";
 import { handsFromTracks, isMidi, readMidi, tempoPlayed, untimed } from "./score.js";
 import { engrave, fitGrid } from "./engrave.js";
@@ -521,7 +522,7 @@ async function steady(notes, tempos) {
 const isCompanion = async (file) => SHEET.test(file.name) || isMidi(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
 // A file opened is the song, whatever its kind. `beside`: the companion file
 // to open with it, when it is a recording.
-const openFile = (file, beside = null) => file && (tour.leave(), closePop(), busy(`Opening ${file.name}\u2026`, () => readFile(file, beside)));
+const openFile = (file, beside = null) => file && (tour.leave(), closePop(), busy(`Opening ${file.name}\u2026`, () => (isBackup(file.name) ? importSongs(file) : readFile(file, beside))));
 // Files dropped together: a recording and its companion go together.
 async function openFiles(files) {
   if (files.length < 2) return openFile(files[0]);
@@ -530,7 +531,7 @@ async function openFiles(files) {
   const beside = files.find((_, i) => companions[i]);
   return song ? openFile(song, beside) : openFile(beside);
 }
-const unread = (name, why) => openPop($("open"), `<p>${text(name)}: ${why}.</p>`, () => {});
+const unread = (name, why, by = $("open")) => openPop(by, `<p>${text(name)}: ${why}.</p>`, () => {});
 // Why a file could not be read, by its name: as the song, or as a `companion`.
 function whyNot(name, error, companion = false) {
   if (error.why) return error.why;
@@ -703,6 +704,64 @@ function takeSaved(saved) {
 function saveSong() {
   if (!st.key || before) return; // the tour's changes aren't the user's
   store.set("song:" + st.key, { name: st.name, hash: st.hash, marks: st.marks, loop: st.loop, bpm: st.bpmMine ? st.metro.bpm : undefined, rate: st.rate, semis: st.semis, cents: st.cents, part: st.part ?? undefined });
+}
+
+/* ---------- Every song's marks in a file (backup.js) ---------- */
+
+const SONG = "learnote:song:"; // then the song's key: its file's name and size
+function songsKept() {
+  try {
+    return Object.keys(localStorage).filter((key) => key.startsWith(SONG));
+  } catch {
+    return []; // storage unavailable: nothing kept
+  }
+}
+function exportSongs() {
+  const songs = songsKept().map((at) => {
+    const [, name, size] = /^(.*)\|(\d+)$/s.exec(at.slice(SONG.length));
+    const { hash, ...saved } = JSON.parse(localStorage[at]);
+    return { name, size: +size, hash: hash ?? undefined, saved };
+  });
+  const now = new Date();
+  const [year, ...rest] = [now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes()];
+  const [month, day, hour, minute] = rest.map((n) => String(n).padStart(2, "0"));
+  saveFile(`adagio-${year}${month}${day}-${hour}${minute}.json`, writeBackup(songs), "application/json");
+}
+// Replaces what is kept of every song with what the file has, once the user has said so.
+async function importSongs(file) {
+  let songs;
+  try {
+    songs = readBackup(await file.text());
+  } catch (error) {
+    console.warn(error);
+    return unread(file.name, error.why ?? "it can't be read", $("brand")), false;
+  }
+  const many = (n) => (n === 1 ? "1 song" : `${n} songs`);
+  openPop($("brand"), `<p>This erases the marks, loops and settings of <b>all your songs</b> (${songsKept().length} here) and puts those in the file in their place (${many(songs.length)}). It can't be undone.</p><button data-act="export">Export mine first</button><button data-act="replace">Erase mine and import</button><button data-act="cancel">Cancel</button>`, (d) => {
+    if (d.act === "export") return exportSongs();
+    closePop();
+    if (d.act !== "replace") return;
+    if (!replaceSongs(songs)) return unread(file.name, "there is no room for it. Yours are as they were", $("brand"));
+    if (st.key) takeSaved(store.get("song:" + st.key, {})), retune(), putMarks(st.marks);
+    openPop($("brand"), `<p>Imported ${many(songs.length)}. Open a song to find its marks.</p>`, () => {});
+  });
+  return true;
+}
+// All of them or, when they don't fit, none.
+function replaceSongs(songs) {
+  const old = songsKept().map((at) => [at, localStorage[at]]);
+  const put = (all) => {
+    for (const at of songsKept()) localStorage.removeItem(at);
+    for (const [at, value] of all) localStorage.setItem(at, value);
+  };
+  try {
+    put(songs.map(({ name, size, hash, saved }) => [`${SONG}${name}|${size}`, JSON.stringify({ name, hash, ...saved })]));
+    return true;
+  } catch (error) {
+    console.warn(error);
+    put(old);
+    return false;
+  }
 }
 
 // Notes as sound, each a soft piano-like tone (three harmonics, a quick
@@ -2750,6 +2809,8 @@ function moreMenu(view = "main") {
           `<h3>Save</h3>`,
           st.notes.length ? `<button data-act="midi">Notes, as MIDI</button>` : "",
           page()?.xml ? `<button data-act="xml">Sheet, as MusicXML</button>` : "",
+          songsKept().length ? `<button data-act="export" title="The marks, loops and settings of all your songs in one file, without the songs">Marks of all songs, as JSON</button>` : "",
+          `<button data-act="import" title="From a file saved here or on another computer: they replace the ones you have">Import marks\u2026</button>`,
           `<hr><div class="line">Theme <div>${["system", "light", "dark"].map((id) => `<button data-look="${id}" aria-pressed="${(document.documentElement.dataset.theme ?? "system") === id}">${id[0].toUpperCase() + id.slice(1)}</button>`).join("")}</div></div>`,
           `<hr><button data-act="tour">Take the tour</button><button data-act="keys">Keyboard shortcuts</button>`,
           `<hr><button data-act="about">About<span class="ver">v${VERSION}</span></button>`,
@@ -2765,6 +2826,8 @@ function moreMenu(view = "main") {
     if (d.roll) store.set("rollDir", (st.rollDir = d.roll)), renderNotes();
     if (d.hands) setHands(d.hands);
     if (d.look) store.set("theme", (document.documentElement.dataset.theme = d.look)); // read again in index.html's head
+    if (d.act === "export") return closePop(), exportSongs();
+    if (d.act === "import") return closePop(), pick(".json");
     if (d.act === "midi") return closePop(), saveMidi();
     if (d.act === "xml") return closePop(), saveFile(`${(st.score?.name ?? st.name).replace(/\.[^.]+$/, "")}.musicxml`, new TextEncoder().encode(page().xml), "application/vnd.recordare.musicxml+xml");
     if (d.act === "clearLoop") (st.loop = { a: null, b: null, on: false }), retune();

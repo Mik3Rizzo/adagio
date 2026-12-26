@@ -3,4 +3,6 @@
 - Per song (key: name and size): marks, loop, speed, pitch, the user's tempo.
 - A recording's MIDI or score file is kept under the recording's hash and returns with it.
 - The last `RECENT` files opened as the song, companions opened alone included, are in `songs`; the newest reopens at start, the demo only without one, with the splash and the tour until `welcomed` is set.
+- Export (`src/backup.js`, `adagio-<date>-<time>.json`): the marks, loops and settings of every song, never the songs nor their companions (user ruling). The module's header holds the rules for changing the format; released files must keep opening. A new per-song setting goes in `saveSong`, `takeSaved`, `written` and `readSong`.
+- Import replaces everything kept of every song, after a warning (user ruling).
 - `forget` clears recent songs, companions and heard grids; marks and per-song settings stay.
