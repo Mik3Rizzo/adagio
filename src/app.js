@@ -742,6 +742,7 @@ async function importSongs(file) {
     closePop();
     if (d.act !== "replace") return;
     if (!replaceSongs(songs)) return unread(file.name, "there is no room for it. Yours are as they were", $("brand"));
+    keepData();
     if (st.key) takeSaved(store.get("song:" + st.key, {})), retune(), putMarks(st.marks);
     openPop($("brand"), `<p>Imported ${many(songs.length)}. Open a song to find its marks.</p>`, () => {});
   });
@@ -2995,6 +2996,14 @@ function showMarks(marks) {
   marksVersion++;
   draw();
 }
+// Asks the browser not to clear what is kept here when it is short of room. Not at the start:
+// Firefox asks the user, so it is once there are marks to keep. It may say no.
+let keepAsked = false;
+function keepData() {
+  if (keepAsked) return;
+  keepAsked = true;
+  navigator.storage?.persist?.().catch(() => {});
+}
 // The marks changed, for good. `step`: undone on its own, not with the change before it.
 function setMarks(marks, step = true) {
   if (marks === st.marks) return;
@@ -3002,6 +3011,7 @@ function setMarks(marks, step = true) {
   showMarks(marks);
   ownTempo();
   saveSong();
+  if (!before) keepData(); // the tour's marks aren't kept
   render();
   metroAgain();
   if (partsOpen()) drawParts();
