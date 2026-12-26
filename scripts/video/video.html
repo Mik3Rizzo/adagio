@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Adagio video, one frame at a time</title>
+<style>
+@font-face{font-family:Bodoni;font-style:italic;font-weight:400 700;src:url(https://cdn.jsdelivr.net/npm/@fontsource-variable/libre-bodoni@5.3.1/files/libre-bodoni-latin-wght-italic.woff2)}
+@font-face{font-family:Bodoni;font-style:normal;font-weight:400 700;src:url(https://cdn.jsdelivr.net/npm/@fontsource-variable/libre-bodoni@5.3.1/files/libre-bodoni-latin-wght-normal.woff2)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#0d1013;color:#e9ecf1;font-family:"Segoe UI",system-ui,sans-serif}
+.fill{position:absolute;inset:0}
+#camera{position:absolute;left:0;top:0;transform-origin:0 0}
+iframe{border:0;display:block;background:#0d1013}
+.title{position:absolute;left:120px;font:italic 500 150px/1.04 Bodoni;letter-spacing:-.012em;white-space:nowrap}
+.word{display:inline-block;overflow:hidden;padding:.12em .1em .24em .04em;margin:-.12em -.1em -.24em -.04em;vertical-align:top}
+.word>span{display:inline-block}
+.sub{position:absolute;right:120px;font-size:44px;line-height:1.3;text-align:right;white-space:pre;color:#aab3bf}
+.center{left:0;right:0;text-align:center}
+#ring{position:absolute;border:4px solid #e9ecf1;border-radius:50%}
+#repeat{position:absolute;left:650px;top:86px}
+#logo{position:absolute;left:792px;top:74px;overflow:visible}
+</style>
+</head>
+<body>
+<div id="camera"><iframe id="app"></iframe></div>
+<div id="shade" class="fill"></div>
+<div id="ring"></div>
+<canvas id="keys" width="1920" height="1080" class="fill"></canvas>
+<div id="text" class="fill"></div>
+<svg id="repeat" width="90" height="130" viewBox="0 0 90 130"><circle id="dot1" cx="14" cy="46" r="9" fill="#6f95ff"/><circle id="dot2" cx="14" cy="84" r="9" fill="#6f95ff"/><rect x="38" y="6" width="4" height="118" fill="#e9ecf1"/><rect x="54" y="6" width="15" height="118" fill="#e9ecf1"/></svg>
+<svg id="logo" viewBox="2.4 5 24 20" width="336" height="280"><g id="head"><path fill-rule="evenodd" d="M18.36 12.23A7.4 5.6-22 1 0 4.64 17.77 7.4 5.6-22 1 0 18.36 12.23ZM15.76 11.68A5.4 2.5-38 1 0 7.24 18.32 5.4 2.5-38 1 0 15.76 11.68Z" fill="#eef1f6"/></g><path id="stem" fill="none" stroke="#eef1f6" stroke-width="2.6" stroke-linecap="round"/><circle id="eye1" cx="22.6" cy="13.6" r="1.9" fill="#6f95ff"/><circle id="eye2" cx="22.6" cy="19.8" r="1.9" fill="#6f95ff"/></svg>
+<script>
+// The real app runs in the iframe; `seek(t)` puts it, the camera and the titles where they
+// are at `t` seconds of the video. make.mjs calls it for each frame.
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const mix = (a, b, k) => a + (b - a) * k;
+const part = (t, from, length) => clamp((t - from) / length);
+const easeOut = (k) => 1 - (1 - clamp(k)) ** 4;
+const ease = (k) => ((k = clamp(k)), k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2);
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/* ---------- The words ---------- */
+
+function title(id, top, words, style = "") {
+  const el = Object.assign(document.createElement("div"), { id, className: "title", innerHTML: words.map((w) => `<span class="word"><span>${w}</span></span>`).join(" ") });
+  el.style.cssText = `top:${top}px;${style}`;
+  $("text").append(el);
+}
+function sub(id, top, text, style = "", className = "sub") {
+  const el = Object.assign(document.createElement("div"), { id, className, textContent: text });
+  el.style.cssText = `top:${top}px;${style}`;
+  $("text").append(el);
+}
+title("hookTitle", 104, ["There\u2019s", "always", "that", "one", "bar."], "font-size:134px");
+title("slowTitle", 92, ["Slow", "it", "down."]);
+sub("slowSub", 134, "Half the speed.\nSame pitch.");
+title("loopTitle", 64, ["Loop", "it."]);
+title("speed", 64, [""], "left:auto;right:120px;font-style:normal");
+title("learnTitle", 54, ["Learn", "it."]);
+sub("sheetSub", 88, "Sheet music,\nnote by note.");
+sub("tabSub", 88, "Guitar tab\ntoo.");
+title("markTitle", 64, ["Mark", "it."]);
+sub("markSub", 98, "Sections, chords,\nyour own notes.");
+title("playTitle", 54, ["Play", "along."]);
+sub("playSub", 88, "On your MIDI keyboard.\nThe right notes glow.");
+title("leftTitle", 54, ["Left", "hand."]);
+title("rightTitle", 54, ["Right", "hand."]);
+sub("handsSub", 88, "Practise one\nat a time.");
+title("keyTitle", 92, ["Change", "the", "key."]);
+sub("keySub", 134, "To suit your voice\nor your tuning.");
+title("name", 364, ["adagio"], "left:0;right:0;text-align:center;font-size:190px");
+title("tagline", 636, ["Slow&nbsp;it&nbsp;down.", "Loop&nbsp;it.", "Learn&nbsp;it."], "left:0;right:0;text-align:center;font-size:64px;letter-spacing:0");
+sub("address", 772, "adagio-music.vercel.app", "font-size:50px;font-weight:600;line-height:normal;color:#6f95ff", "sub center");
+sub("free", 856, "Free, in your browser. Nothing is uploaded.", "font-size:34px;line-height:normal", "sub center");
+// The recording's licence asks for its credit, for "edited", and for the video to be under it too.
+sub("credit", 0, "\u00a9 2026 Michele Rizzo. Music: Pachelbel\u2019s Canon by Lee Galloway, edited. CC BY-SA 3.0", "top:auto;bottom:34px;font-size:20px;line-height:normal;color:#97a1ad", "sub center");
+
+// Each word rises at its own time.
+function say(id, t, at) {
+  if (t < at[0] - 0.001) return;
+  $(id).style.display = "";
+  $(id).querySelectorAll(".word>span").forEach((word, i) => {
+    const k = easeOut(part(t, at[Math.min(i, at.length - 1)], 0.5));
+    word.style.transform = `translateY(${(1 - k) * 115}%)`;
+    word.style.opacity = k ? 1 : 0;
+  });
+}
+function fade(id, t, at, length = 0.4) {
+  const k = easeOut(part(t, at, length));
+  if (!k) return;
+  Object.assign($(id).style, { display: "", opacity: k, transform: `translateY(${(1 - k) * 16}px)` });
+}
+
+/* ---------- The camera ---------- */
+
+let camera = {};
+// The point (x, y) of the app is held at (sx, sy) on the screen, `zoom` times as large.
+function look(x, y, zoom, sx, sy) {
+  camera = { x, y, zoom, sx, sy };
+  $("camera").style.transform = `translate(${sx - x * zoom}px,${sy - y * zoom}px) scale(${zoom})`;
+}
+const onScreen = (x, y) => [camera.sx + (x - camera.x) * camera.zoom, camera.sy + (y - camera.y) * camera.zoom];
+const box = (selector) => win.document.querySelector(selector).getBoundingClientRect();
+const middle = (r) => [r.left + r.width / 2, r.top + r.height / 2];
+const shade = (background) => ($("shade").style.background = background);
+const shadeTop = (from, to) => shade(`linear-gradient(#0d1013 ${from}px,rgba(13,16,19,0) ${to}px)`); // room for the title
+function ringAt(x, y, r, opacity) {
+  Object.assign($("ring").style, { display: "", left: `${x - r}px`, top: `${y - r}px`, width: `${2 * r}px`, height: `${2 * r}px`, opacity });
+}
+// A press at `at`: the ring closes on the button, then opens and goes.
+function press(t, at, [x, y], r) {
+  const after = part(t, at, 0.55);
+  const before = part(t, at - 0.3, 0.3);
+  if (t < at - 0.3 || after === 1) return;
+  if (t < at) ringAt(x, y, r * mix(1.5, 1.06, ease(before)), before);
+  else ringAt(x, y, r * mix(1.06, 1.75, easeOut(after)), 1 - after);
+}
+
+/* ---------- The keyboard ---------- */
+
+const isBlack = (k) => [1, 3, 6, 8, 10].includes(k % 12);
+// The keys held are the notes sounding, as the app's own demo keyboard holds them (playGhost),
+// each let go a moment before it is struck again, as the app's keys go dark (restrike).
+const held = (now) =>
+  app.st.notes
+    .filter((n) => now >= n.start && now < n.end && !app.st.notes.some((m) => m.pitch === n.pitch && m.start > now && m.start <= now + 0.07))
+    .map((n) => Math.round(n.pitch));
+// It stands under the app's keys, each key below its own. `up`: how far it has risen into view.
+function drawKeyboard(up) {
+  const c = $("keys").getContext("2d");
+  const { low, high } = app.range;
+  Object.assign($("keys").style, { display: "", transform: `translateY(${(1 - up) * 330}px)` });
+  c.clearRect(0, 0, 1920, 1080);
+  const block = (x, y, w, h, r, fill) => {
+    c.fillStyle = fill;
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+    c.fill();
+  };
+  const down = (from, to, ...stops) => {
+    const g = c.createLinearGradient(0, from, 0, to);
+    stops.forEach(([at, color]) => g.addColorStop(at, color));
+    return g;
+  };
+  const roll = box("#roll");
+  const x0 = onScreen(roll.left, 0)[0];
+  const width = roll.width * camera.zoom;
+  const left = x0 - 28;
+  const right = x0 + width + 28;
+  const top = 800;
+  const keyTop = 862;
+  const keyH = 178;
+  // The cable to the app, the body, its knobs and its buttons.
+  c.strokeStyle = "#2b313a";
+  c.lineWidth = 9;
+  c.lineCap = "round";
+  c.beginPath();
+  c.moveTo(960, top + 6);
+  c.lineTo(960, 752);
+  c.stroke();
+  block(left, top + 8, right - left, keyH + 84, [22, 22, 16, 16], "#07090b");
+  block(left, top, right - left, keyH + 80, [22, 22, 16, 16], down(top, top + 62, [0, "#333a45"], [1, "#20252c"]));
+  block(x0 - 6, keyTop - 6, width + 12, keyH + 8, 6, "#07090b");
+  for (let i = 0; i < 4; i++) {
+    const x = right - 60 - i * 52;
+    const turn = i * 1.7 - 1;
+    c.fillStyle = "#12151a";
+    c.beginPath();
+    c.arc(x, top + 29, 14, 0, 7);
+    c.fill();
+    c.strokeStyle = "#97a1ad";
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(x, top + 29);
+    c.lineTo(x + 9 * Math.sin(turn), top + 29 - 9 * Math.cos(turn));
+    c.stroke();
+  }
+  for (let i = 0; i < 8; i++) block(left + 44 + i * 34, top + 18, 24, 22, 4, i === 1 ? "#6f95ff" : "#12151a");
+  // The keys: one held takes the colour the app gives it, blue when it hits no note.
+  const color = (k) => ({ left: "#ff8a7a", right: "#2dd4bf" })[app.hits.get(k)] ?? "#6f95ff";
+  let whites = 0;
+  for (let k = low; k <= high; k++) whites += !isBlack(k);
+  const w = width / whites;
+  const at = {};
+  let i = 0;
+  for (let k = low; k <= high; k++) {
+    at[k] = x0 + i * w;
+    if (isBlack(k)) continue;
+    i++;
+    const on = app.played.has(k);
+    block(at[k] + 1, keyTop + (on ? 7 : 0), w - 2, keyH - 7, [0, 0, 5, 5], on ? color(k) : down(keyTop, keyTop + keyH, [0, "#d9d7d0"], [0.12, "#fbfaf7"]));
+    if (!on) block(at[k] + 1, keyTop + keyH - 10, w - 2, 5, [0, 0, 5, 5], "#c3c1ba");
+  }
+  for (let k = low; k <= high; k++) {
+    if (!isBlack(k)) continue;
+    const on = app.played.has(k);
+    const x = at[k] - w * 0.3;
+    block(x - 1, keyTop, w * 0.6 + 2, keyH * 0.6 + 3, [0, 0, 5, 5], "#07090b");
+    block(x, keyTop, w * 0.6, keyH * 0.6 - (on ? 2 : 8), [0, 0, 5, 5], on ? color(k) : "#23262c");
+    if (!on) block(x + 3, keyTop, w * 0.6 - 6, keyH * 0.6 - 18, [0, 0, 4, 4], "#343942");
+  }
+}
+
+/* ---------- The scenes ---------- */
+
+// The marks of the "mark" scene, each there once the song reaches it.
+const MARKS = [
+  { t: 64.114, kind: "section", name: "Theme", color: "yellow" },
+  { t: 64.114, kind: "chord", name: "D" },
+  { t: 65.92, kind: "chord", name: "A" },
+  { t: 67.3, kind: "note", name: "Softer here" },
+  { t: 67.708, kind: "measure" },
+  { t: 67.708, kind: "chord", name: "Bm" },
+  { t: 69.49, kind: "chord", name: "F#m" },
+  { t: 71.267, kind: "section", name: "Variation", color: "green" },
+  { t: 71.267, kind: "chord", name: "G" },
+  { t: 72.16, kind: "note", name: "Relax the left hand" },
+  { t: 73.05, kind: "chord", name: "D" },
+];
+
+// The app's window in a scene: its size, its panels, its part, and how sharp it is drawn.
+const PLAIN = { width: 1440, height: 810, part: "piano", sharp: 1.5 };
+const KEYS = { ...PLAIN, height: 640 };
+// Each scene: its window, what is shown of the song (pixels a second, from where), and
+// `draw(t, now)`: `t` seconds since it started, `now` the song's time. `state`: what it changes in the app.
+const SCENES = {
+  hook: {
+    window: PLAIN,
+    view: (now) => [250, now - 1.2],
+    draw(t) {
+      look(720, box("#roll").bottom + 6, mix(1.36, 1.43, part(t, 0, 3.76)), 960, 1076);
+      shadeTop(322, 560);
+      say("hookTitle", t, [-0.28, 0.65, 0.87, 1.1, 1.56]);
+    },
+  },
+  slow: {
+    window: PLAIN,
+    view: (now) => [250, now - 1.2],
+    draw(t) {
+      const button = middle(box('#presets [data-rate="0.5"]'));
+      const back = ease(part(t, 0.52, 1.3));
+      look(mix(1105, 720, back), mix(button[1], box("#roll").bottom, back), mix(mix(3.5, 3.66, easeOut(part(t, 0, 0.9))), 1.18, back), 960, mix(690, 948, back));
+      shadeTop(mix(556.8, 240, back), mix(560.8, 480, back));
+      say("slowTitle", t, [0, 0.08, 0.16]);
+      fade("slowSub", t, 0.85);
+      press(t, 0.3, onScreen(...button), 27 * camera.zoom);
+    },
+  },
+  loop: {
+    window: { ...PLAIN, width: 1200, height: 566, wave: true, sharp: 1.6 },
+    view: () => [win.document.getElementById("view").clientWidth / 5.6, 63.3],
+    state(t) {
+      if (t < 0.35) return {};
+      const [a, b] = timeline.loop;
+      return { loop: { a, b: mix(a + 0.02, b, ease(part(t, 0.35, 1.25))), on: true } };
+    },
+    draw(t) {
+      const again = 3.54; // the loop starts over, at full speed
+      look(600, 0, 1.46, 960, 240);
+      say("loopTitle", t, [0, 0.1]);
+      $("speed").querySelector(".word>span").textContent = t < again ? "50%" : "100%";
+      say("speed", t, [t < again ? 0.15 : again]);
+      // The repeat sign's dots beat when the loop is set and each time it starts over.
+      if (t > 0.35) Object.assign($("repeat").style, { display: "", opacity: easeOut(part(t, 0.35, 0.4)) });
+      const beat = [1.65, again].filter((at) => at <= t).pop();
+      ["dot1", "dot2"].forEach((id, i) => $(id).setAttribute("r", beat === undefined ? 9 : 9 + 7 * (1 - easeOut(part(t, beat + i * 0.09, 0.6)))));
+      // The drag that sets it, then the press on 100.
+      if (t > 0.1 && t < 2.2) {
+        const wave = box("#wave");
+        const at = onScreen(wave.left + app.xAt(app.st.loop.on ? app.st.loop.b : timeline.loop[0]), wave.top + wave.height * 0.62);
+        ringAt(...at, 26 + (t > 1.65 ? 20 * easeOut(part(t, 1.65, 0.45)) : 0), easeOut(part(t, 0.1, 0.25)) * (1 - part(t, 1.75, 0.35)));
+      }
+      const full = box('#presets [data-rate="1"]');
+      press(t, again, onScreen(...middle(full)), full.height * 0.75);
+    },
+  },
+  sheet: {
+    window: { ...PLAIN, height: 830, sheet: true, sharp: 1.8 },
+    view: (now) => [170, now - 1.2],
+    draw(t) {
+      look(mix(955, 985, part(t, 0, 1.78)), box("#sheet").top, 2.2, 960, 250);
+      shadeTop(248, 251);
+      say("learnTitle", t, [0, 0.2]);
+      fade("sheetSub", t, 0.25);
+    },
+  },
+  tab: {
+    window: { ...PLAIN, height: 830, sheet: true, part: "tab", sharp: 1.8 },
+    view: (now) => [170, now - 1.2],
+    draw(t) {
+      look(mix(810, 830, part(t, 0, 1.78)), box("#sheet").top, 1.6, 960, 250);
+      shadeTop(248, 251);
+      say("learnTitle", t, [-1]);
+      fade("tabSub", t, 0, 0.3);
+    },
+  },
+  mark: {
+    window: { ...PLAIN, width: 1200, height: 800, wave: true, sharp: 2.4 },
+    view: () => [89, 66.3],
+    state: (t, now) => ({ marks: MARKS.filter((m) => m.t <= now + 0.03) }),
+    draw(t) {
+      look(0, box("#wave").top, 2.4, 0, 300);
+      shadeTop(262, 300);
+      say("markTitle", t, [0, 0.1]);
+      fade("markSub", t, 0.33);
+    },
+  },
+  play: {
+    window: KEYS,
+    view: (now) => [165, now - 1.2],
+    state: () => ({ keys: true }),
+    draw(t) {
+      lookAtKeys();
+      say("playTitle", t, [0, 0.1]);
+      fade("playSub", t, 0.3);
+      drawKeyboard(easeOut(part(t, 0, 0.5)));
+    },
+  },
+  hands: {
+    window: KEYS,
+    view: (now) => [165, now - 1.2],
+    state: (t) => ({ keys: true, hands: t < HAND ? "L" : "R" }),
+    draw(t) {
+      lookAtKeys();
+      if (t < HAND) say("leftTitle", t, [0, 0.1]);
+      else say("rightTitle", t, [HAND, HAND + 0.1]);
+      fade("handsSub", t, 0.24);
+      drawKeyboard(1);
+    },
+  },
+  key: {
+    window: { ...PLAIN, sharp: 1.6 },
+    view: (now) => [250, now - 1.2],
+    state: () => ({ semis: 1 }),
+    draw(t) {
+      const button = middle(box("#semiUp"));
+      const back = ease(part(t, 0.9, 1.5));
+      look(mix(box("#semis").left + 290, 720, back), mix(button[1], box("#roll").bottom, back), mix(mix(2.5, 2.6, easeOut(part(t, 0, 1))), 1.18, back), 960, mix(900, 948, back));
+      shadeTop(mix(300, 240, back), mix(440, 480, back));
+      say("keyTitle", t, [0, 0.1, 0.2]);
+      fade("keySub", t, 0.8);
+      press(t, 0, onScreen(...button), 20 * camera.zoom);
+    },
+  },
+  end: {
+    draw(t) {
+      const head = easeOut(part(t, 0, 0.6));
+      const stem = easeOut(part(t, 0.12, 0.4));
+      $("logo").style.display = "";
+      $("head").style.cssText = `transform-origin:11.5px 15px;transform:scale(${mix(0.7, 1, head)});opacity:${easeOut(part(t, -0.1, 0.3))}`;
+      $("stem").style.display = stem ? "" : "none";
+      $("stem").setAttribute("d", `M17.4 13.9V${mix(13.9, 19.6, stem)}`);
+      // The dots land on two notes of the song, and beat once more as a repeat sign's do.
+      [["eye1", 0.47, 1.9], ["eye2", 0.96, 1.99]].forEach(([id, at, again]) => {
+        const beat = part(t, again, 0.7);
+        $(id).setAttribute("r", 1.9 * (easeOut(part(t, at, 0.4)) + (beat > 0 && beat < 1 ? 0.4 * (1 - easeOut(beat)) : 0)));
+      });
+      say("name", t, [0.45]);
+      say("tagline", t, [0.93, 1.03, 1.13]);
+      fade("address", t, 1.4, 0.3);
+      fade("free", t, 1.6, 0.3);
+      fade("credit", t, 1.6, 0.3);
+    },
+  },
+};
+const HAND = 1.784; // seconds of the left hand before the right
+function lookAtKeys() {
+  look(720, box("#roll").bottom, 1.24, 960, 742);
+  shade("linear-gradient(#0d1013 262px,rgba(13,16,19,0) 400px,rgba(13,16,19,0) 744px,#0d1013 746px)");
+}
+
+/* ---------- The app ---------- */
+
+let timeline, win, app;
+let shown = null; // the window the app has now
+let drawn = ""; // what its buttons show now
+
+// Between two pieces of the music it waits where the next one starts, or where the last one ended.
+function songAt(t) {
+  const { music, scenes } = timeline;
+  const piece = music.find((m) => t >= m.at && t < m.to);
+  if (piece) return { piece, now: piece.song + (t - piece.at) * piece.rate };
+  const last = music.findLast((m) => m.to <= t);
+  const next = music.find((m) => m.at > t);
+  return { now: t < scenes.slow || !next ? last.song + (last.to - last.at) * last.rate : next.song };
+}
+async function setWindow(w) {
+  if (shown === w) return false;
+  shown = w;
+  $("app").width = w.width;
+  $("app").height = w.height;
+  Object.assign(app.st, { wave: !!w.wave, sheet: !!w.sheet, part: w.part });
+  win.sharp = w.sharp;
+  app.setPart(w.part);
+  app.renderNotes();
+  app.render();
+  await wait(1200);
+  return true;
+}
+async function show(t) {
+  const [name, start] = Object.entries(timeline.scenes).findLast(([, at]) => t >= at);
+  const scene = SCENES[name];
+  const since = t - start;
+  for (const el of [...$("text").children, $("ring"), $("repeat"), $("keys"), $("logo")]) el.style.display = "none";
+  $("camera").style.display = scene.window ? "" : "none";
+  shade("none");
+  if (!scene.window) return scene.draw(since), false;
+  const { st } = app;
+  const { piece, now } = songAt(t);
+  const changed = await setWindow(scene.window);
+  const { loop = { a: null, b: null, on: false }, marks = [], keys = false, hands = "both", semis = 0 } = scene.state?.(since, now) ?? {};
+  win.__position = now;
+  st.playing = !!piece;
+  st.rate = piece?.rate ?? (t < timeline.press ? 1 : timeline.music.find((m) => m.at > t).rate);
+  st.loop = loop;
+  st.semis = semis;
+  if (st.hands !== hands) app.setHands(hands);
+  if (st.marks.length !== marks.length) app.showMarks(marks);
+  const buttons = JSON.stringify([name, st.playing, st.rate, loop, semis, marks.length]);
+  if (drawn !== buttons) {
+    drawn = buttons;
+    app.render();
+    app.renderPlay();
+  }
+  [st.view.pps, st.view.start] = scene.view(now);
+  app.played.clear();
+  if (keys) for (const k of held(now)) app.played.set(k, null);
+  app.paint();
+  scene.draw(since, now);
+  return changed;
+}
+window.seek = async (t) => {
+  if (!(await show(t))) return;
+  // The sheet is drawn a moment after its window has changed.
+  await wait(700);
+  await show(t);
+  await wait(200);
+  await show(t);
+};
+// Where each key of the keyboard is on the screen, for check.py.
+window.keysAt = () => {
+  const keys = {};
+  const { low, high } = app.range;
+  const geometry = app.fallGeometry();
+  for (let k = low; k <= high; k++) {
+    const key = geometry.box(k);
+    keys[k] = [Math.round(onScreen(box("#roll").left + key.x + key.w / 2, 0)[0]), isBlack(k) ? 900 : 990];
+  }
+  return keys;
+};
+window.ready = (async () => {
+  timeline = await (await fetch("timeline.json")).json();
+  $("app").width = PLAIN.width;
+  $("app").height = PLAIN.height;
+  $("app").src = "/";
+  await new Promise((done) => ($("app").onload = done));
+  win = $("app").contentWindow;
+  while (!(win.__app?.st.notesState === "found" && win.__app.st.placed)) await wait(200);
+  app = win.__app;
+  Object.defineProperty(win, "devicePixelRatio", { get: () => win.sharp || 1, configurable: true });
+  const still = win.document.createElement("style");
+  still.textContent = "*,*::before,*::after{transition:none!important;animation:none!important}.eye[aria-pressed=true],.zoom{opacity:0!important}";
+  win.document.head.append(still);
+  await document.fonts.load("italic 500 50px Bodoni");
+  await document.fonts.load("500 50px Bodoni");
+})();
+</script>
+</body>
+</html>

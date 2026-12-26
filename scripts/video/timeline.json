@@ -1,0 +1,12 @@
+{
+  "end": 34.3,
+  "loop": [65.92, 67.69],
+  "scenes": { "hook": 0, "slow": 3.9, "loop": 6.4, "sheet": 11.72, "tab": 13.51, "mark": 15.266, "play": 18.83, "hands": 22.56, "key": 26.2, "end": 30.6 },
+  "press": 4.2,
+  "music": [
+    { "at": 0, "to": 3.76, "song": 63.9, "rate": 1, "semitones": 0 },
+    { "at": 4.5, "to": 9.94, "song": 64.97, "rate": 0.5, "semitones": 0 },
+    { "at": 9.94, "to": 26.2, "song": 65.92, "rate": 1, "semitones": 0 },
+    { "at": 26.2, "to": 34.3, "song": 146.63, "rate": 1, "semitones": 1 }
+  ]
+}

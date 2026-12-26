@@ -9,3 +9,6 @@ Thumbs.db
 TODO.md
 *.tmp.*
 *.log
+
+# The video as it is made (scripts/video)
+scripts/video/out/

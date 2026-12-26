@@ -12,6 +12,8 @@
   <a href="changelog/0.2.0.json"><img src="https://img.shields.io/badge/v0.2.0-2b313a?style=for-the-badge" alt="Version 0.2.0: what is new"></a>
 </p>
 
+https://github.com/user-attachments/assets/caed6edf-ecf9-4a88-90ee-c96ec1b51e1f
+
 ## What it does
 
 - **Slow down** a recording without changing its pitch.

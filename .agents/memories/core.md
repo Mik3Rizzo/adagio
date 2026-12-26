@@ -8,3 +8,4 @@ Page files at the root; own code in `src/`; third-party code is linked, not kept
 - touching `src/sheet.js`, `src/engrave.js`, `src/frets.js`, `#sheet`, `#part`: [sheet](sheet.md)
 - touching `index.html`, `src/tour.js`, the canvases, the dock, the menu: [ui](ui.md)
 - touching anything saved, exported or cached: [storage](storage.md)
+- touching `scripts/video/`, or renaming in `src/app.js` or `index.html` what it films: [video](video.md)
