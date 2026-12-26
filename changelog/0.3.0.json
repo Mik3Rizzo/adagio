@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-26",
+  "changes": {
+    "add": [
+      {
+        "area": "Marks",
+        "text": "Mark sections, measures, beats, chords and notes as you listen, and loop a section with a double click or Shift+L"
+      },
+      {
+        "area": "Export",
+        "text": "Save the marks, loops and settings of all your songs to one file, and import them on another computer"
+      },
+      {
+        "area": "Sheet Music",
+        "text": "See the next lines too when the piano roll is hidden"
+      }
+    ],
+    "change": [
+      {
+        "area": "Shortcuts",
+        "text": "B now marks a beat and M a measure; the loop's end is Shift+B"
+      },
+      {
+        "area": "Loop",
+        "text": "Set A and B in any order, and drag them by their letters"
+      },
+      {
+        "area": "Metronome",
+        "text": "It clicks on the song's own beats, or the ones you mark, and always follows the speed"
+      },
+      {
+        "area": "App",
+        "text": "Pinch the waveform to zoom"
+      }
+    ],
+    "fix": [
+      {
+        "area": "Sheet Music",
+        "text": "The sheet and the frets follow the key you hear when you change the pitch"
+      },
+      {
+        "area": "App",
+        "text": "Buttons are large enough for a finger on phones, and panels fit low windows"
+      },
+      {
+        "area": "App",
+        "text": "The controls stay in one row at every window width"
+      },
+      {
+        "area": "App",
+        "text": "Menus work from the keyboard, and shortcuts keep working after you move a slider"
+      },
+      {
+        "area": "App",
+        "text": "Closing a menu with a click no longer moves the song"
+      },
+      {
+        "area": "App",
+        "text": "A file or MIDI keyboard that can't be opened now says why"
+      }
+    ]
+  }
+}

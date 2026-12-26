@@ -12,7 +12,7 @@ import { engrave, fitGrid } from "./engrave.js";
 import { addMark, beatsOf, changeMark, colorPart, isMark, measuresOf, moveChord, moveMark, partColors } from "./marks.js";
 import { makeTour } from "./tour.js";
 
-const VERSION = "0.2.0"; // the release: its notes are changelog/<version>.json
+const VERSION = "0.3.0"; // the release: its notes are changelog/<version>.json
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
