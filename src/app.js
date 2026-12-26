@@ -1276,11 +1276,20 @@ function drawLanes(c, w) {
   return laneHeight();
 }
 const laneFont = (kind) => `${kind === "note" ? "" : "bold "}11px system-ui, sans-serif`;
-// Where a block's text goes, in view as long as the block is, and its room.
-const textIn = ({ a, b, mark }, w) => {
-  const pad = mark.kind === "chord" ? 3 : 6; // chords are short and close together
-  const x = Math.max(Math.round(xAt(a)), 0) + pad;
-  return { x, room: Math.min(Math.round(xAt(b)), w) - x - pad };
+const PAD = 6; // at a block's sides, around its text
+// Where a block ends: a section or a chord where the next one starts, a note after its text,
+// as it is of one moment.
+function endX({ a, b, mark }) {
+  if (mark.kind !== "note") return Math.round(xAt(b));
+  const c = wave.getContext("2d");
+  c.font = laneFont("note");
+  return Math.min(Math.round(xAt(b)), Math.round(xAt(a)) + Math.ceil(c.measureText(mark.name).width) + 2 * PAD + 2);
+}
+// Where a block's text goes, in view as long as the block is unless it is a note's, and its room.
+const textIn = (part, w) => {
+  const pad = part.mark.kind === "chord" ? 3 : PAD; // chords are short and close together
+  const x = Math.max(Math.round(xAt(part.a)), part.mark.kind === "note" ? -Infinity : 0) + pad;
+  return { x, room: Math.min(endX(part), w) - x - pad };
 };
 function drawLane(c, w, kind, y = 0) {
   c.textBaseline = "middle";
@@ -1290,7 +1299,7 @@ function drawLane(c, w, kind, y = 0) {
   const corner = (card, gap) => Math.max(4, card - Math.max(0, gap));
   for (const part of spans(kind)) {
     const x1 = Math.round(xAt(part.a));
-    const x2 = Math.round(xAt(part.b));
+    const x2 = endX(part);
     if (x2 < 0 || x1 > w) continue;
     const { x, room } = textIn(part, w);
     const words = clipped(c, part.name, room);
@@ -1864,7 +1873,7 @@ const onChords = (e) => chordLane() > 0 && e.offsetY >= wave.clientHeight - LANE
 const inLane = (e) => under(e) < 0 || onChords(e);
 const laneAt = (e) => spans(onChords(e) ? "chord" : lanes()[Math.max(0, Math.floor(e.offsetY / LANE))]);
 // The section, the note or the chord there, in its lane.
-const partAt = (e) => (inLane(e) && laneAt(e).find(({ a, b }) => tAt(e.offsetX) >= a && tAt(e.offsetX) < b)) || null;
+const partAt = (e) => (inLane(e) && laneAt(e).find((part) => e.offsetX >= xAt(part.a) && e.offsetX < endX(part))) || null;
 // The mark to hold under the pointer: the start of a block in its lane, any mark's handle on
 // the times or, `anywhere`, its line.
 function markAt(e, anywhere = false) {
