@@ -13,7 +13,7 @@ Modules and workers do not load from `file://`, so opening `index.html` directly
 
 ## Check a change
 
-There are no automated tests yet. Run `node --check` on the `.js` files you changed, then try the app by hand: the list is in [conventions](.agents/memories/conventions.md), with the other rules of the project (no build step, cache and icon versions, licences).
+There are no automated tests yet. Run `node --check` on the `.js` files you changed, then try the app by hand: the list is in [conventions](../.agents/memories/conventions.md), with the other rules of the project (no build step, cache and icon versions, licences).
 
 ## Commits
 
@@ -21,7 +21,7 @@ One commit per reason for changing, with a one-line [Conventional Commits](https
 
 ## Project memories
 
-What the code cannot tell you is written down in `.agents/memories/`, for people and coding agents alike. Start at [core.md](.agents/memories/core.md): it maps each part of the code to the memory to read before touching it.
+What the code cannot tell you is written down in `.agents/memories/`, for people and coding agents alike. Start at [core.md](../.agents/memories/core.md): it maps each part of the code to the memory to read before touching it.
 
 Keep them lean:
 
