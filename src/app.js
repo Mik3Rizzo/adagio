@@ -2678,6 +2678,7 @@ addEventListener("drop", (e) => {
 });
 
 new ResizeObserver(() => setView(st.view.start, st.view.pps)).observe(wave);
+new ResizeObserver(draw).observe(roll); // the sheet over it changes height once drawn
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => (readColors(), renderNotes()));
 new MutationObserver(() => (readColors(), renderNotes())).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
