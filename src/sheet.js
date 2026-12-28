@@ -46,7 +46,7 @@ const notesOf = (track) => track.staves.flatMap((staff) => staff.bars.flatMap((b
  * score.js's `readMidi`, whose notes' `tick` then says where each is in the
  * score), `mark` (sets `guitar` on those notes, for the instruments with
  * strings, `hand` from a piano's two staves, the upper one the right hand,
- * and the `finger` written, 1 to 5), `place` (where one of those notes is written), `players` (the tracks of each kind, two at most) and what
+ * and the `finger` written, 1 to 5), `players` (the tracks of each kind, two at most) and what
  * `showSheet` draws, `tracks` among it. Strings are drawn in tablature.
  * @param {Uint8Array} bytes
  * @param {number} [division] for a score made from a MIDI file (engrave.js):
@@ -108,12 +108,7 @@ export function readSheet(bytes, division = 0) {
   const scale = division ? 960 / division : 1;
   const slack = division ? division / 8 : 0;
   const tracks = [...others, ...strings].slice(0, 2).map((t) => t.index);
-  // The note written for a note of the MIDI file, by the pitch it has there; undefined where none is (an ornament's).
-  const place = ({ tick, hand }, pitch) => {
-    const found = places.get(`${division ? Math.round((tick * scale) / 240) * 240 : tick - shift}:${pitch}`);
-    return (onePiano && found?.find((note) => staffNo(note) === (hand === "L" ? 1 : 0))) || found?.[0];
-  };
-  return { score, players, tracks, midi: file.toBinary(), lookup: made.tickLookup, shift, scale, slack, mark, place };
+  return { score, players, tracks, midi: file.toBinary(), lookup: made.tickLookup, shift, scale, slack, mark };
 }
 
 const written = new WeakMap(); // each score moved: { by, keys, notes, staves }, what its file says and how far it is moved now
@@ -215,13 +210,6 @@ function unlight() {
   lightStems();
 }
 
-let numbered = []; // the notes given a finger here, not by their file
-function putFingers(fingers) {
-  for (const note of numbered) note.leftHandFinger = alphaTab.model.Fingers.Unknown;
-  numbered = [...(fingers?.keys() ?? [])].filter((note) => !note.isFingering);
-  for (const note of numbered) note.leftHandFinger = fingers.get(note) - 1; // the thumb is 0
-}
-
 // alphaTab writes the fingers' numbers taller than the space between two lines: a chord's would
 // lie on each other. They are made smaller as each line of music is drawn, those of two notes
 // side by side in a chord moved apart, and the stems sounding in it coloured: it can be
@@ -251,20 +239,18 @@ const drawn = new MutationObserver((changes) => {
 });
 
 /**
- * Draws a read score in `el` (once: again only for another score, key or fingering), with a
+ * Draws a read score in `el` (once: again only for another score or key), with a
  * colour on the notes sounding. A click on a beat calls `onBeat` with its tick.
  * @param {HTMLElement} el @param {ReturnType<typeof readSheet>} page
  * @param {(tick: number) => void} onBeat
  * @param {{ ink: string, muted: string }} look the colours to draw it in
  * @param {number} by the semitones it is moved by from what is written
- * @param {Map<object, number> | null} fingers the fingers to write, 1 to 5, by note (`place`'s)
  */
-export function showSheet(el, page, onBeat, look, by = 0, fingers = null) {
+export function showSheet(el, page, onBeat, look, by = 0) {
   const key = look.ink + look.muted + by;
-  if (shown?.page === page && shown.key === key && shown.fingers === fingers) return fit();
+  if (shown?.page === page && shown.key === key) return fit();
   hideSheet();
   transpose(page.score, by);
-  putFingers(fingers);
   const paper = document.createElement("div");
   const lit = document.createElement("style"); // colours the notes sounding
   el.replaceChildren(paper, lit);
@@ -281,7 +267,7 @@ export function showSheet(el, page, onBeat, look, by = 0, fingers = null) {
     resize();
   });
   api.renderScore(page.score, page.tracks);
-  shown = { page, el, api, lit, sounding: new Map(), stems: [], key, fingers, tracks: new Set(page.tracks), at: null, row: null, tick: null, lines: new Set(), above: 0, below: 0, need: 0, tries: 0 };
+  shown = { page, el, api, lit, sounding: new Map(), stems: [], key, tracks: new Set(page.tracks), at: null, row: null, tick: null, lines: new Set(), above: 0, below: 0, need: 0, tries: 0 };
 }
 
 /** Takes the drawn score away. */

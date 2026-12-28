@@ -475,7 +475,7 @@ let pressing = new Map();
 export let hits = new Map();
 function readKeys(now, shift) {
   [sounding, pressing, hits] = [new Map(), new Map(), new Map()];
-  const fingers = fingering()?.notes;
+  const fingers = fingering();
   const again = new Set();
   findNote(now, now + Math.max(restrike(), EARLY), (n) => {
     const k = Math.round(n.pitch + shift);

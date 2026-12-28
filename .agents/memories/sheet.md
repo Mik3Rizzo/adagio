@@ -14,6 +14,6 @@
 - A note's `guitar` comes from the MIDI program (24 to 31), or for a score file from alphaTab's stringed tracks by channel (`mark`), whose program can be a piano's.
 - `alignScore` ends a note when its key is struck again by the same instrument only: piano and guitar share pitches.
 - `readSheet` rounds the ticks of alphaTab's MIDI file: alphaTab cuts a tuplet's parts of a tick at every note, and the song falls behind its score.
-- `place` finds a played note on the sheet by its tick, repeats included, but no ornament: one is enough to have the whole file's hands guessed.
+- `mark` finds a played note on the sheet by its tick, repeats included, but no ornament: one is enough to have the whole file's hands guessed.
 - alphaTab draws a line of music only once in view, often after `moveCursor`: what is changed in its SVG is done in the `drawn` observer (stems, the fingers' size and place).
 - Fingers are written on alphaTab's read score (`putFingers`), which has no size for them. `readSheet` makes another instrument's part a piano's, or alphaTab writes the thumb as "t".
