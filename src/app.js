@@ -1201,8 +1201,9 @@ wave.addEventListener("pointerdown", (e) => {
   const edge = edgeAt(e);
   const mark = edge ? null : markAt(e);
   // `off`: from the pointer to the edge or mark held, kept along the way. `part`: the block pressed in a lane.
+  // `closed`: the press closed a notice, and does no more unless it is dragged.
   const held = edge ? st.loop[edge] : mark?.t;
-  drag = { x, t: clamp(tAt(x), 0, st.duration), edge, off: held === undefined ? 0 : xAt(held) - x, mark, part: partAt(e), moved: false, loop: { ...st.loop }, marks: st.marks };
+  drag = { x, t: clamp(tAt(x), 0, st.duration), edge, off: held === undefined ? 0 : xAt(held) - x, mark, part: partAt(e), moved: false, closed: spent === wave, loop: { ...st.loop }, marks: st.marks };
 });
 wave.addEventListener("pointermove", (e) => {
   if (fingerMove(e)) return;
@@ -1245,6 +1246,7 @@ wave.addEventListener("pointerup", (e) => {
   lift(e);
   if (!drag) return;
   if (!drag.moved) {
+    if (drag.closed) return void (drag = null);
     seek(drag.mark?.t ?? drag.part?.a ?? drag.t);
     showWhole(e, drag.part);
   } else if (drag.mark) {
@@ -2007,7 +2009,8 @@ function closePop() {
   capturing = null;
 }
 // A press elsewhere closes it, and does nothing else on its own button, which would open it
-// again, or on the song's views, which would move the song. A notice's button does its work.
+// again, or on the song's views, which would move the song. A notice's button does its work,
+// and so does a drag along the waveform: a notice may ask for it.
 let spent = null; // where that press was: its click doesn't count either
 document.addEventListener(
   "pointerdown",
@@ -2015,7 +2018,7 @@ document.addEventListener(
     spent = null;
     if (pop.classList.contains("hidden") || pop.contains(e.target)) return;
     const view = e.target.closest("canvas, #sheet");
-    if (view) (e.stopPropagation(), e.preventDefault()); // (prevented: no mousedown, which the sheet hears)
+    if (view && (view !== wave || popItems().length)) (e.stopPropagation(), e.preventDefault()); // (prevented: no mousedown, which the sheet hears)
     spent = view ?? (popItems().length && popAnchor.contains(e.target) ? popAnchor : null);
     closePop();
   },
