@@ -355,6 +355,7 @@ function retune() {
   clearTimeout(resheet);
   resheet = setTimeout(() => (renderSheet(), draw()), 200); // drawn once for several presses
   if (st.playing) cue(position(st.ctx.currentTime + LEAD));
+  settle();
   saveSong();
   render();
 }
@@ -724,9 +725,9 @@ function savedOf(key, hash) {
 const marksOf = (saved) => (Array.isArray(saved.marks) ? saved.marks.filter((m) => isMark(m) && m.t <= st.duration) : []);
 function takeSaved(saved) {
   st.marks = marksOf(saved);
-  marksBefore = [];
   versions.marks++;
   st.loop = saved.loop ?? { a: null, b: null, on: false };
+  noSteps();
   st.rate = saved.rate ?? 1;
   st.bpmMine = saved.bpm > 0; // the tempo is one the user set for this song
   if (st.bpmMine) st.metro.bpm = saved.bpm;
@@ -2322,9 +2323,45 @@ function toggleLoop() {
   retune();
 }
 
+/* ---------- Undo ---------- */
+
+// The marks and the loop before each change, to undo it, and the ones undone, to redo them.
+// Turning the loop on or off is no step: its button undoes it.
+let past = [];
+let future = [];
+const asIs = () => ({ marks: st.marks, loop: { ...st.loop } });
+let settled = asIs(); // after the last change
+const sameEnds = (x, y) => x.a === y.a && x.b === y.b;
+// A change is done, for good. `step`: undone on its own, not with the one before it.
+function settle(step = true) {
+  const was = settled;
+  settled = asIs();
+  if (!step || (was.marks === st.marks && sameEnds(was.loop, st.loop))) return;
+  past.push(was);
+  future = [];
+}
+function noSteps() {
+  past = [];
+  future = [];
+  settled = asIs();
+}
+function travel(from, to) {
+  if (!from.length || drag) return;
+  to.push(asIs());
+  const { marks, loop } = from.pop();
+  const looped = !sameEnds(loop, st.loop);
+  if (looped) st.loop = { ...loop };
+  settled = { marks, loop: { ...st.loop } };
+  setMarks(marks, false);
+  if (looped) retune();
+  if (partsOpen()) drawParts();
+  editAgain();
+}
+const undo = () => travel(past, future);
+const redo = () => travel(future, past);
+
 /* ---------- The marks ---------- */
 
-let marksBefore = []; // the marks before each change, to undo it
 function showMarks(marks) {
   st.marks = marks;
   versions.marks++;
@@ -2338,11 +2375,11 @@ function keepData() {
   keepAsked = true;
   navigator.storage?.persist?.().catch(() => {});
 }
-// The marks changed, for good. `step`: undone on its own, not with the change before it.
+// The marks changed, for good. `step`: as for `settle`.
 function setMarks(marks, step = true) {
   if (marks === st.marks) return;
-  if (step) marksBefore.push(st.marks);
   showMarks(marks);
+  settle(step);
   ownTempo();
   saveSong();
   if (!before) keepData(); // the tour's marks aren't kept
@@ -2353,17 +2390,12 @@ function setMarks(marks, step = true) {
 }
 // Other marks in place of these, with nothing to undo.
 function putMarks(marks) {
-  marksBefore = [];
   showMarks(marks);
+  noSteps();
   ownTempo();
   render();
   metroAgain();
   if (partsOpen()) drawParts();
-  editAgain();
-}
-function undoMark() {
-  if (!marksBefore.length) return;
-  setMarks(marksBefore.pop(), false);
   editAgain();
 }
 // The same song open in another tab: its marks are taken as they change there, or this
@@ -2436,7 +2468,7 @@ function loopHere() {
 const PEN = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/></svg>`;
 const UNDO = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11h-4"/></svg>`;
 const partsOpen = () => !pop.classList.contains("hidden") && !!pop.querySelector("[data-parts]");
-const undoHtml = () => `<button data-undo title="Undo the last change (Ctrl+Z)" aria-label="Undo the last change"${marksBefore.length ? "" : " disabled"}>${UNDO}</button>`;
+const undoHtml = () => `<button data-undo title="Undo the last change (Ctrl+Z)" aria-label="Undo the last change"${past.length ? "" : " disabled"}>${UNDO}</button>`;
 const listed = () => [...sections(), ...spans("note")].sort((p, q) => p.a - q.a);
 function partsHtml() {
   const rows = listed().map(
@@ -2453,7 +2485,7 @@ function partsHtml() {
 function openParts() {
   openPop($("marks"), partsHtml(), (d) => {
     if (d.add) return markNow(d.add);
-    if (d.undo !== undefined) return undoMark();
+    if (d.undo !== undefined) return undo();
     const part = listed()[+(d.go ?? d.edit ?? d.loop)];
     if (d.go) return seek(part.a);
     if (d.edit) return editPart(part.mark);
@@ -2495,7 +2527,7 @@ function editPart(mark) {
       : `<label class="line field">Note<input type="text" value="${text(mark.name ?? "")}" maxlength="200" autocomplete="off" placeholder="At ${fmt(mark.t)}"></label>`;
   const html = `<div class="adds" data-part="${mark.kind} ${mark.t}"><button data-back>\u2039 Back</button>${undoHtml()}</div>${field}<div class="adds">${section ? `<button data-act="loop">Loop</button>` : ""}<button data-act="remove">Remove</button></div>`;
   openPop($("marks"), html, (d) => {
-    if (d.undo !== undefined) return undoMark();
+    if (d.undo !== undefined) return undo();
     if (d.color) return change({ ...mark, color: d.color });
     if (d.act === "loop") return loopPart(part()), closePop();
     if (d.act === "remove" && st.marks.includes(mark)) setMarks(changeMark(st.marks, mark));
@@ -2690,7 +2722,9 @@ for (const id of ["speedDown", "speedUp", "centDown", "centUp", "bpmDown", "bpmU
 }
 
 document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && !e.target.closest("[type=text], .typing")) return e.preventDefault(), undoMark();
+  // Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes; in a text they are the text's.
+  const way = (e.ctrlKey || e.metaKey) && !e.altKey && !e.target.closest("[type=text], .typing") && { z: e.shiftKey ? redo : undo, y: redo }[e.key.toLowerCase()];
+  if (way) return e.preventDefault(), way();
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (capturing) {
     // The menu is waiting for a shortcut's new key; Escape, Tab and Enter leave it as it was.
