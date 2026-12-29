@@ -25,7 +25,7 @@
 - `#veil` (user ruling): a slight dim over all, and a stop's `lit` elements left as they are, never brightened, cut out in their own shapes, with no outline: only `#halo` marks where to press, a thin line breathing slowly. The roll is lit where its notes matter.
 - A tour card's "or" line must be another way to do what its title says to do; once that is done, it says something else or nothing (`did`).
 - The halo fades and doesn't move, through `animate()`, so it shows with reduced motion too: it is the explanation. A drag on the waveform doesn't snap to bars, A and B do (`barNear`).
-- Loop: A and B go in either order (`setEdge`); with both set, one past the other begins another loop. One end alone is drawn, and is in `st.loop` with the other null: ask `loopReady()` before comparing them.
+- Loop: A and B go in either order (`setEdge`); with both set, one past the other begins another loop. They go to the nearest bar and a label says so (`tellEdge`); pressed again at the same place, to that very place (user ruling). One end alone is drawn, and is in `st.loop` with the other null: ask `loopReady()` before comparing them.
 - Waveform: the loop's letters are handles as well as its lines (`edgeAt`), before a mark under them; two fingers, on it or on its tools (`.zoom`), zoom and move the view, and the loop and the marks go back to what they were when the first went down.
 - Frames run only while playing or once after a change (`draw` schedules `tick`); seldom-changing layers are cached (`layer`).
 - `src/views.js` only draws: it reads the page through `connect`, called once before the first frame, never by importing `src/app.js`. A change a cached layer depends on is counted in `versions`, by whoever makes it.

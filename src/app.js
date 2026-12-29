@@ -1080,7 +1080,9 @@ function tick() {
 /* ---------- Pointer on the views ---------- */
 
 const tip = $("tip");
+let tipEnd = 0;
 function showTip(e, text) {
+  clearTimeout(tipEnd);
   tip.classList.toggle("hidden", !text);
   if (!text) return;
   tip.textContent = text;
@@ -2248,8 +2250,15 @@ function moveLoop(way) {
 }
 // A ("a") or B ("b") put at the play head. The two may come in either order: the earlier is A.
 // With both set, one put past the other begins another loop, and waits for its other end.
+// It goes to the nearest bar; pressed again at the same place, to that very place.
+let edged = null; // the last one put: { edge, t (where it was pressed), end ("a" or "b"), at }
 function setEdge(edge) {
   const t = position();
+  if (edged?.edge === edge && edged.t === t && st.loop[edged.end] === edged.at && !Object.values(st.loop).includes(t)) {
+    st.loop[edged.end] = t;
+    retune();
+    return tellEdge(edged.end);
+  }
   const { a, b, on } = st.loop;
   const whole = loopReady();
   const other = whole && (edge === "a" ? t >= b : t <= a) ? null : edge === "a" ? b : a;
@@ -2261,6 +2270,19 @@ function setEdge(edge) {
     st.loop = { a: first ? at : other, b: first ? other : at, on: !whole || edge === "b" || on };
   }
   retune();
+  const end = other === null ? edge : st.loop.a === other ? "b" : "a";
+  edged = { edge, t, end, at: st.loop[end] };
+  tellEdge(end);
+}
+// Where A or B went, beside it for a moment.
+function tellEdge(end) {
+  const at = st.loop[end];
+  const bar = songBars().indexOf(at) + 1;
+  const on = shows("wave") ? wave : over;
+  const { left, top, width, height } = on.getBoundingClientRect();
+  const x = on === wave ? xAt(at) : (at / st.duration) * width;
+  showTip({ clientX: left + clamp(x, 0, width), clientY: top + 34 + (on === wave ? laneHeight() + RULER : height) }, `${end.toUpperCase()}: ${bar ? `bar ${bar}, ` : ""}${fmt(at)}`);
+  tipEnd = setTimeout(() => showTip(null, ""), 2500);
 }
 // Why there is no loop to turn on, and how to make one.
 function noLoop(why = "No loop yet: drag along the waveform, or use the A button where it starts and B where it ends.") {
