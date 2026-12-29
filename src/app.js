@@ -582,6 +582,8 @@ function whyNot(name, error, companion = false) {
   if (SONGS.split(",").includes(kind)) return "it seems damaged, or this browser can't play its format. MP3 and WAV always work";
   return "this kind of file can't be opened. Choose a song (MP3, WAV, FLAC, M4A, OGG), a MIDI file or a score (MusicXML, Guitar Pro)";
 }
+// The file's SHA-256, to tell songs apart for sure; null where the browser has none.
+const hashOf = async (data) => crypto.subtle ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), (b) => b.toString(16).padStart(2, "0")).join("") : null;
 let opens = 0; // the songs opened so far: only the last one chosen is shown
 // Answers false when the file can't be opened: the song before it stays.
 // `keep`: it goes among the recent songs.
@@ -590,16 +592,14 @@ async function readFile(file, beside, keep = true) {
   const late = () => mine !== opens;
   try {
     const data = await file.arrayBuffer();
-    // The file's SHA-256, to tell songs apart for sure (taken before decoding empties the data).
-    const digest = crypto.subtle ? await crypto.subtle.digest("SHA-256", data) : null;
-    const hash = digest && Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+    const hash = await hashOf(data); // before decoding empties the data
     const key = `${file.name}|${file.size}`;
     if (await isCompanion(file)) {
       const bytes = new Uint8Array(data);
       const { notes, bars, page, bpm, fit } = await companion(bytes, file.name);
       if (late()) return true;
       if (!notes.length) return unread(file.name, "it has no notes"), false;
-      await setSong(tones(notes, notes.reduce((most, n) => Math.max(most, n.ring), 0) + 1), file.name, key, null, notes, bars, page);
+      await setSong(tones(notes, notes.reduce((most, n) => Math.max(most, n.ring), 0) + 1), file.name, key, hash, notes, bars, page);
       if (late()) return true;
       st.alone = { name: file.name, bytes };
       st.fit = fit;
@@ -693,7 +693,7 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
   versions.song++;
   // What this song had last time.
   st.bpmSong = 0; // not read or heard yet
-  takeSaved(store.get("song:" + key, {}));
+  takeSaved(savedOf(key, hash));
   setNotes([]);
   st.notesState = "idle";
   setStatus(name, `${fmt(st.duration, false)} · ${Math.round(buffer.sampleRate / 100) / 10} kHz`);
@@ -709,6 +709,15 @@ async function setSong(buffer, name, key, hash = null, notes = null, bars = [], 
   if (st.notes.length < st.all.length) await loadSound(); // one instrument, as last time
 }
 
+// What is kept of a song: under its file's name and size or, for a file given another name,
+// under the one with the same content that has the most marks.
+function savedOf(key, hash) {
+  const own = store.get("song:" + key, null);
+  if (own || !hash) return own ?? {};
+  const same = songsKept().filter((at) => localStorage[at].includes(hash)).map((at) => JSON.parse(localStorage[at]));
+  const count = ({ marks }) => marks?.length ?? 0;
+  return same.sort((a, b) => count(b) - count(a))[0] ?? {};
+}
 const marksOf = (saved) => (Array.isArray(saved.marks) ? saved.marks.filter((m) => isMark(m) && m.t <= st.duration) : []);
 function takeSaved(saved) {
   st.marks = marksOf(saved);
