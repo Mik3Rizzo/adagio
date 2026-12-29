@@ -10,7 +10,7 @@ import { assignHands } from "./hands.js";
 import { suggestFingering } from "./fingering.js";
 import { handsFromTracks, isMidi, readMidi, tempoPlayed, untimed } from "./score.js";
 import { engrave, fitGrid } from "./engrave.js";
-import { addMark, addSection, beatsOf, changeMark, colorPart, isMark, measuresOf, moveChord, moveMark, partColors } from "./marks.js";
+import { addMark, addSection, beatsOf, carryMarks, changeMark, colorPart, isMark, measuresOf, moveChord, moveMark, partColors } from "./marks.js";
 import { makeTour } from "./tour.js";
 import { $, clamp, fmt, noteName } from "./util.js";
 import { BLOCK, chordLane, colors, connect, drawOver, drawRoll, drawWave, endX, extremes, fallGeometry, fallPps, findNote, fitLoop, fitRoll, fitSong, fitTo, hover, keepInView, KEYS_W, LANE, laneFont, laneHeight, lanes, loopTags, minPps, onGuitar, over, PART_COLORS, readColors, roll, rollRange, RULER, seenMarks, setView, TAG, tAt, textIn, uncover, versions, viewWidth, wave, xAt, zoom } from "./views.js";
@@ -616,7 +616,7 @@ async function readFile(file, beside, keep = true) {
     if (hash && keep) remember(hash, file);
     // Its companion: the one opened with it, else the one it had last time.
     const midi = beside ? { name: beside.name, bytes: new Uint8Array(await beside.arrayBuffer()) } : hash && (await kept.get("midis", hash));
-    if (midi && !late()) await addCompanion(midi.name, midi.bytes);
+    if (midi && !late()) await addCompanion(midi.name, midi.bytes, !!beside);
     return true;
   } catch (error) {
     console.warn(error);
@@ -625,14 +625,17 @@ async function readFile(file, beside, keep = true) {
     return false;
   }
 }
-// A companion file for the recording that is open; it comes back with it.
-async function addCompanion(name, bytes) {
+// A companion file for the recording that is open; it comes back with it. `added`: it is new
+// here, and brings the marks it has as a song of its own.
+async function addCompanion(name, bytes, added = true) {
   const { key, hash } = st;
   try {
     const { notes, bars, page, division, bpm, fit } = await companion(bytes, name);
     if (st.key !== key) return; // another song was opened meanwhile
     if (!notes.length) return unread(name, "it has no notes");
-    setScore(notes, name, bars, page, division, bytes, fit, bpm);
+    const { marks } = added ? savedOf(`${name}|${bytes.length}`, await hashOf(bytes)) : {};
+    if (st.key !== key) return;
+    setScore(notes, name, bars, page, division, bytes, fit, bpm, marks?.length ? marks : null);
     if (hash) kept.put("midis", hash, { name, bytes });
   } catch (error) {
     console.warn(error);
@@ -1433,6 +1436,7 @@ async function findNotes() {
     renderNotes();
     draw();
     tour.refresh();
+    if (st.score?.marks && data.score && !data.score.failed) bringMarks(data);
     if (!data.score) betterHands(data.notes, data.complete);
   };
   mine.onmessage = ({ data }) => {
@@ -1448,6 +1452,16 @@ async function findNotes() {
   // A song heard before has its notes kept: no need to hear it again.
   if (st.hash) mine.postMessage({ type: "recall", hash: st.hash, length: len, options: levelOptions() });
   else await hear();
+}
+
+// The marks a companion brings, where its notes are in the recording. They stay with it alone
+// when it isn't placed well, or when the recording has some already.
+function bringMarks({ notes, score: { poor, shift } }) {
+  const { marks, name, notes: own } = st.score;
+  st.score.marks = null;
+  if (before) return;
+  if (!poor && !st.marks.length) return setMarks(marksOf({ marks: carryMarks(marks, own, notes, shift) }));
+  openPop($("open"), `<p>The marks of ${text(name)} stay with it: ${poor ? "it doesn't follow this recording" : "this recording has its own"}.</p>`, () => {});
 }
 
 // The hands of the notes heard, read by the model once the notes are shown; then, with all
@@ -1477,10 +1491,11 @@ let rewriting = 0;
 // A score for the song (a MIDI file's notes), or none: the worker places
 // its notes on the recording, and they are shown in place of the notes found.
 // `bytes`: the companion's file, to open it as the song if the recording is taken away.
-function setScore(notes, name = "", bars = [], page = null, division = 480, bytes = null, fit = null, bpm = 0) {
+// `marks`: the ones it brings, in its own time, until it is placed.
+function setScore(notes, name = "", bars = [], page = null, division = 480, bytes = null, fit = null, bpm = 0, marks = null) {
   if (notes && !notes.length) return;
   const failed = st.notesState === "error" || st.placed?.failed;
-  st.score = notes && { name, notes, bars, page, division, bytes, fit, bpm };
+  st.score = notes && { name, notes, bars, page, division, bytes, fit, bpm, marks };
   st.placed = null;
   if (failed) return void findNotes(); // it may listen now
   worker?.postMessage({ type: "score", notes, bars });

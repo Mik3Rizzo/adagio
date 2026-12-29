@@ -135,6 +135,26 @@ export function moveChord(name, by) {
   return moved(root, sign) + kind + (bass ? "/" + moved(bass, bassSign) : "");
 }
 
+/**
+ * A score's marks put on a recording of it: each where the notes around it are played. A chord is
+ * named as it sounds there.
+ * @param {Mark[]} marks
+ * @param {{ start: number }[]} from the notes, in the score's seconds
+ * @param {{ start: number }[]} to the same ones, in the recording's
+ * @param {number} shift semitones the recording is higher by
+ */
+export function carryMarks(marks, from, to, shift) {
+  const [a, b] = [from, to].map((notes) => notes.map((n) => n.start).sort((x, y) => x - y));
+  const last = a.length - 1;
+  const at = (t) => {
+    const i = a.findLastIndex((start) => start <= t);
+    if (i < 0) return b[0] + t - a[0];
+    if (i === last) return b[last] + t - a[last];
+    return b[i] + ((b[i + 1] - b[i]) * (t - a[i])) / (a[i + 1] - a[i]);
+  };
+  return sorted(marks.map((m) => ({ ...m, t: Math.max(0, at(m.t)), ...(m.kind === "chord" && { name: moveChord(m.name, shift) }) })));
+}
+
 const median = (values) => values.sort((a, b) => a - b)[values.length >> 1];
 const LONGEST = 8; // seconds: no measure is longer
 const ALIKE = 0.25; // measures this near in length keep the same tempo
