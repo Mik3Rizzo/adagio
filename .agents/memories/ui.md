@@ -33,3 +33,4 @@
 - The roll's range (`fitRoll`) holds every note of a file (user ruling); strays are left out only among notes heard in a recording.
 - A key goes dark `restrike()` before it is struck again.
 - `vendor/LibreBodoni-Italic.woff2` holds only the letters of "adagio".
+- Undo notice (`notice`, `#notice`): a Material 3 snackbar, inverse surface with the app's corners, only after something of the user's is deleted at once: marks or loop cleared, a measure or beat removed, recent songs, companion, own keys, an import (user ruling). Not where nothing is lost (a recording taken away stays among the recent songs) nor for a loop dragged anew. 10 s or the next change; Ctrl+Z is its button meanwhile.

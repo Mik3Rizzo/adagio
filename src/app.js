@@ -407,8 +407,14 @@ async function remember(hash, file) {
   for (const old of (await recentSongs()).slice(RECENT)) kept.del("songs", old.hash);
 }
 const openRecent = (song) => openFile(new File([song.file], song.name, { type: song.file.type }));
-// The recent songs go, with the companion files and the notes heard kept for them.
+// The recent songs go, with the companion files and the notes heard kept for them: once there
+// is no way back, or at the next start when the page is closed before. Until then they are hidden.
+function forgetSoon() {
+  notice("Recent songs forgotten", () => store.set("forgetting", false), forget);
+  store.set("forgetting", true);
+}
 function forget() {
+  store.set("forgetting", false);
   kept.clear("songs");
   kept.clear("midis");
   const heard = indexedDB.open("learnote"); // the worker's (notes-worker.js)
@@ -421,7 +427,7 @@ function forget() {
 // The song button's menu: the song's two files, each with its way out (one file alone is
 // the song, and stays), then a file to open, the recent songs, the demo.
 async function openMenu() {
-  const songs = await recentSongs();
+  const songs = store.get("forgetting", false) ? [] : await recentSongs();
   const { score, name } = st;
   const row = (file, drop, title) => `<div class="line"><span title="${text(file)}">${text(file)}</span>${drop ? `<button data-drop="${drop}" title="${title}">Remove</button>` : ""}</div>`;
   const files = score ? `<h3>This song</h3>${row(name, score.bytes && "song", "The companion file stays, as the song")}${row(score.name, "companion", "The recording stays")}<hr>` : "";
@@ -432,7 +438,7 @@ async function openMenu() {
     if (d.drop === "song") return openFile(new File([score.bytes], score.name));
     if (d.drop === "companion") return dropCompanion();
     if (d.act === "file") return pick();
-    if (d.act === "forget") return forget();
+    if (d.act === "forget") return forgetSoon();
     if (d.act === "demo") return tour.leave(), openDemo();
     openRecent(songs[+d.recent]);
   });
@@ -589,6 +595,7 @@ let opens = 0; // the songs opened so far: only the last one chosen is shown
 // Answers false when the file can't be opened: the song before it stays.
 // `keep`: it goes among the recent songs.
 async function readFile(file, beside, keep = true) {
+  endNotice();
   const mine = ++opens;
   const late = () => mine !== opens;
   try {
@@ -629,6 +636,7 @@ async function readFile(file, beside, keep = true) {
 // A companion file for the recording that is open; it comes back with it. `added`: it is new
 // here, and brings the marks it has as a song of its own.
 async function addCompanion(name, bytes, added = true) {
+  endNotice();
   const { key, hash } = st;
   try {
     const { notes, bars, page, division, bpm, fit } = await companion(bytes, name);
@@ -772,18 +780,21 @@ async function importSongs(file) {
     return unread(file.name, error.why ?? "it can't be read", $("brand")), false;
   }
   const many = (n) => (n === 1 ? "1 song" : `${n} songs`);
-  openPop($("brand"), `<p>This erases the marks, loops and settings of <b>all your songs</b> (${songsKept().length} here) and puts those in the file in their place (${many(songs.length)}). It can't be undone.</p><button data-act="export">Export mine first</button><button data-act="replace">Erase mine and import</button><button data-act="cancel">Cancel</button>`, (d) => {
+  openPop($("brand"), `<p>This erases the marks, loops and settings of <b>all your songs</b> (${songsKept().length} here) and puts those in the file in their place (${many(songs.length)}).</p><button data-act="export">Export mine first</button><button data-act="replace">Erase mine and import</button><button data-act="cancel">Cancel</button>`, (d) => {
     if (d.act === "export") return exportSongs();
     closePop();
     if (d.act !== "replace") return;
-    if (!replaceSongs(songs)) return unread(file.name, "there is no room for it. Yours are as they were", $("brand"));
+    const old = replaceSongs(songs.map(({ name, size, hash, saved }) => [`${SONG}${name}|${size}`, JSON.stringify({ name, hash, ...saved })]));
+    if (!old) return unread(file.name, "there is no room for it. Yours are as they were", $("brand"));
     keepData();
-    if (st.key) takeSaved(store.get("song:" + st.key, {})), retune(), putMarks(st.marks);
-    openPop($("brand"), `<p>Imported ${many(songs.length)}. Open a song to find its marks.</p>`, () => {});
+    const reread = () => st.key && (takeSaved(store.get("song:" + st.key, {})), retune(), putMarks(st.marks));
+    reread();
+    notice(`Marks of ${many(songs.length)} imported`, () => (replaceSongs(old), reread()));
   });
   return true;
 }
-// All of them or, when they don't fit, none.
+// All of them or, when they don't fit, none. `songs`: [storage key, value]; answers the ones
+// that were there, or null when nothing was replaced.
 function replaceSongs(songs) {
   const old = songsKept().map((at) => [at, localStorage[at]]);
   const put = (all) => {
@@ -791,12 +802,12 @@ function replaceSongs(songs) {
     for (const [at, value] of all) localStorage.setItem(at, value);
   };
   try {
-    put(songs.map(({ name, size, hash, saved }) => [`${SONG}${name}|${size}`, JSON.stringify({ name, hash, ...saved })]));
-    return true;
+    put(songs);
+    return old;
   } catch (error) {
     console.warn(error);
     put(old);
-    return false;
+    return null;
   }
 }
 
@@ -1150,7 +1161,7 @@ wave.addEventListener("dblclick", (e) => {
   const mark = part?.mark ?? markAt(e, true);
   if (part && mark.kind === "section") (loopPart(part), tip.classList.contains("hidden") || showTip(e, tipAt(e)));
   else if (["section", "note", "chord"].includes(mark?.kind)) editPart(mark);
-  else if (mark) setMarks(changeMark(st.marks, mark));
+  else if (mark) (setMarks(changeMark(st.marks, mark)), notice(mark.kind === "beat" ? "Beat removed" : "Measure removed"));
 });
 
 // The edge of the loop under the pointer, "a" or "b": its letter on the ruler, or near its line.
@@ -2054,7 +2065,7 @@ document.addEventListener("click", (e) => e.detail && spent?.contains(e.target) 
 // closes it; the player's shortcuts wait. (A shortcut's new key goes on to the page.) A notice,
 // with no entries, is closed by any key, which does its work.
 pop.addEventListener("keydown", (e) => {
-  if (capturing) return;
+  if (capturing || (undoing && (e.ctrlKey || e.metaKey))) return; // (Ctrl+Z, for what was just deleted)
   if (e.target.matches("[type=text]") && !["Escape", "Enter", "Tab"].includes(e.key)) return e.stopPropagation(); // typing
   if (partsOpen() && !/^(Arrow|Home|End|Tab|Escape|Enter)/.test(e.key)) return; // it stays open while the song is marked
   const items = popItems();
@@ -2138,7 +2149,14 @@ function moreMenu(view = "main") {
     if (d.act === "tour") return closePop(), tour.begin(openDemo());
     if (d.act === "keysIn") return listenKeys(!st.keysIn).then(() => moreMenu());
     if (d.bind) return (capturing = capturing === d.bind ? null : d.bind), moreMenu("keys");
-    if (d.act === "keysReset") return (capturing = null), setKeys(defaultKeys()), render(), moreMenu("keys");
+    if (d.act === "keysReset") {
+      const own = keymap;
+      capturing = null;
+      setKeys(defaultKeys());
+      render();
+      moreMenu("keys");
+      return notice("Default keys restored", () => (setKeys(own), render()));
+    }
     if (d.roll) store.set("rollDir", (st.rollDir = d.roll)), renderNotes();
     if (d.hands) setHands(d.hands);
     if (d.act === "fingering") store.set("fingering", (st.fingering = !st.fingering)), renderNotes();
@@ -2147,8 +2165,8 @@ function moreMenu(view = "main") {
     if (d.act === "import") return closePop(), pick(".json");
     if (d.act === "midi") return closePop(), saveFile(`${kindOf(st.name)[0]}.mid`, midiBytes(), "audio/midi");
     if (d.act === "xml") return closePop(), saveFile(`${kindOf(st.score?.name ?? st.name)[0]}.musicxml`, new TextEncoder().encode(page().written(sheetShift())), "application/vnd.recordare.musicxml+xml");
-    if (d.act === "clearLoop") (st.loop = { a: null, b: null, on: false }), retune();
-    if (d.act === "clearMarks") setMarks([]);
+    if (d.act === "clearLoop") (st.loop = { a: null, b: null, on: false }), retune(), notice("Loop cleared");
+    if (d.act === "clearMarks") setMarks([]), notice("Marks cleared");
     setTimeout(() => moreMenu(view)); // stays open, showing the change
   }, view !== "main");
   const sense = pop.querySelector(".sense input");
@@ -2339,6 +2357,7 @@ function settle(step = true) {
   if (!step || (was.marks === st.marks && sameEnds(was.loop, st.loop))) return;
   past.push(was);
   future = [];
+  endNotice();
 }
 function noSteps() {
   past = [];
@@ -2357,8 +2376,29 @@ function travel(from, to) {
   if (partsOpen()) drawParts();
   editAgain();
 }
-const undo = () => travel(past, future);
+const undo = () => (undoing ? endNotice(true) : travel(past, future));
 const redo = () => travel(future, past);
+
+// What was just deleted, said for a moment with a way back; it goes at the next change.
+// `last`: what is done once there is no way back.
+let undoing = null; // the notice shown: { back, last, timer }
+function notice(what, back = undo, last = null) {
+  endNotice();
+  $("notice").firstChild.textContent = what;
+  $("notice").classList.remove("hidden");
+  undoing = { back, last, timer: setTimeout(endNotice, 10000) };
+}
+function endNotice(undone = false) {
+  if (!undoing) return;
+  const { back, last, timer } = undoing;
+  undoing = null;
+  clearTimeout(timer);
+  $("notice").classList.add("hidden");
+  if (!undone) return last?.();
+  if (!partsOpen()) closePop(); // a menu would show what was before
+  back();
+}
+on("undo", () => endNotice(true));
 
 /* ---------- The marks ---------- */
 
@@ -2572,8 +2612,10 @@ on("open", () => openMenu());
 document.querySelector(".songbox").addEventListener("click", (e) => !e.target.closest("button") && $("open").click());
 let picked = openFile; // what the file picked is for
 function dropCompanion() {
+  const { name, bytes } = st.score;
   if (st.hash) kept.del("midis", st.hash);
   setScore(null);
+  notice("Companion removed", () => addCompanion(name, bytes, false));
 }
 // A song that is a companion file alone gets its recording: the file stays, as the recording's companion.
 on("addSong", () => {
@@ -2777,6 +2819,7 @@ renderPlay();
 // The last song opened, else the demo, with the splash and the tour on a first visit.
 loadSheets().catch(() => {}); // nearly every song has a sheet: asked for while the song is
 busy("Loading\u2026", async () => {
+  if (store.get("forgetting", false)) forget();
   const [last] = await recentSongs();
   if (last) store.set("welcomed", true);
   if (last || store.get("welcomed", false)) document.documentElement.classList.remove("first");

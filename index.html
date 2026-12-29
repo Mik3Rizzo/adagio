@@ -164,6 +164,9 @@ main:has(#roll.hidden):has(#sheet.hidden) #wave{flex:1}
 /* No roll: the sheet takes its room, for more lines of music (showRow in sheet.js). */
 main:has(#roll.hidden) #sheet{flex:1 1 0;min-height:0;height:auto!important}
 #busy{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.35);font-weight:600;max-width:80%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* What was just deleted, with a way back: a Material 3 snackbar (the inverse surface), with the app's corners. */
+#notice{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:21;display:flex;align-items:center;justify-content:space-between;gap:12px;width:max-content;min-width:min(320px,100% - 16px);max-width:calc(100% - 16px);padding:4px 4px 4px 16px;border-radius:var(--r-panel);background:var(--ink);color:var(--panel);font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+#undo{padding:0 14px;color:light-dark(#9db7ff,#2f56c4);font-weight:600}#undo:hover{background:color-mix(in srgb,currentColor 14%,transparent)}#undo:focus-visible{outline-color:currentColor;outline-offset:-2px}
 #busy i,#splash i{flex:none;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 #roll{flex:1;min-height:100px;display:block;width:100%;border-radius:14px;touch-action:none}
@@ -240,6 +243,7 @@ main:has(#wave.hidden) .zoom{display:none}
   <div id="tip" class="tip hidden"></div>
   <div id="whole" class="tip hidden" role="status"></div>
   <div id="busy" class="hidden" role="status" aria-live="polite"><i></i><span></span></div>
+  <div id="notice" class="hidden"><span role="status"></span><button id="undo" title="Undo (Ctrl+Z)">Undo</button></div>
 </main>
 
 <style>
