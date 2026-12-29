@@ -13,4 +13,4 @@
 - Ports of Orfeo's TypeScript (GPL-3.0-or-later), with its very answers: `src/hands-rules.js`, `src/hands-model.js`, `vendor/orfeo-hands.js`, `src/fingering.js`. Keep each one's notice and list of changes.
 - The hands model was trained on the rules' answers: a number changed in either makes it worse without an error. It needs the notes sorted by start, then pitch.
 - Fingering (`fingering`; user rulings): one switch, on by default, wherever a piano is shown, also beside a guitar; no editor, no hand size. The file's numbers always win, the rest is suggested for the keys heard, never for notes heard in a recording.
-- On the roll the finger is written on the pressed key, never on the notes (user ruling); on the sheet, beside every note. Off, the sheet still shows the file's own.
+- The finger is written on the pressed key only, never on the roll's notes nor on the sheet, which shows just the file's own numbers, switch on or off (user rulings).

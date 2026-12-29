@@ -16,4 +16,4 @@
 - `readSheet` rounds the ticks of alphaTab's MIDI file: alphaTab cuts a tuplet's parts of a tick at every note, and the song falls behind its score.
 - `mark` finds a played note on the sheet by its tick, repeats included, but no ornament: one is enough to have the whole file's hands guessed.
 - alphaTab draws a line of music only once in view, often after `moveCursor`: what is changed in its SVG is done in the `drawn` observer (stems, the fingers' size and place).
-- Fingers are written on alphaTab's read score (`putFingers`), which has no size for them. `readSheet` makes another instrument's part a piano's, or alphaTab writes the thumb as "t".
+- alphaTab has no size for a file's fingers: `tidyFingers` gives them one. `readSheet` makes another instrument's part a piano's, or alphaTab writes the thumb as "t".
