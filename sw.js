@@ -1,7 +1,7 @@
 // Adagio's offline cache: every file of the app, kept after the first
 // visit; the network is asked first (past the browser's own cache, which
 // would keep a file it thinks is fresh), so a new version shows at once.
-const CACHE = "adagio-v126";
+const CACHE = "adagio-v127";
 const FILES = ["./", "index.html", "src/app.js", "src/notes.js", "src/notes-worker.js", "src/model-worker.js", "src/hands.js", "src/fingering.js", "src/hands-worker.js", "src/hands-rules.js", "src/hands-model.js", "src/score.js", "src/sheet.js", "src/engrave.js", "src/frets.js", "src/backup.js", "src/marks.js", "src/tour.js", "src/util.js", "src/views.js", "icon.svg", "manifest.webmanifest",
   "vendor/basic-pitch.onnx", "vendor/orfeo-hands.js", "vendor/LibreBodoni-Italic.woff2", "changelog/0.4.0.json",
   "demo/canon.musicxml"];

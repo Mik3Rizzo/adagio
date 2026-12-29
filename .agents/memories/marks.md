@@ -5,7 +5,7 @@
 - Chords are marks of kind `chord`, saved as they are in the recording and shown moved by `wholeSemitones` (the pitch); what is typed is in the key heard. They go on the nearest beat of the marked measures or a file's bars, never of the heard ones, a guess (`beatNear`).
 - `st.marks` is never changed in place: `setMarks` (undo, tempo, saving) or, while dragging, `showMarks`; what is worked out from it is cached by its identity.
 - A song is saved whole (`saveSong`), so another tab with it open takes the marks from the `storage` event: without that its next save drops them.
-- Measures count from two of them within `LONGEST`, one at least not a section (`measuresOf`): then `songBars()` is theirs in place of `st.bars` for the loop, the metronome and the roll. The sheet keeps its own bars and `st.bpmSong`.
+- Measures count once two of them in a row, within `LONGEST`, are about as long, one mark at least not a section (`measuresOf`): a lone measure by a section would set a wild tempo: then `songBars()` is theirs in place of `st.bars` for the loop, the metronome and the roll. The sheet keeps its own bars and `st.bpmSong`.
 - A measure with no beats marked has as many as the last finished one that has some, else the metronome's.
 - Tempo: `st.bpmSong` read or heard, `st.bpmFound` the marked measures' or else that; the metronome follows the marks while the tempo shown is within 5 % of theirs.
 - `markNow` takes `outputLatency` off: the mark goes where the song is heard, not where the audio clock is.

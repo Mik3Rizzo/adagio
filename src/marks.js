@@ -137,10 +137,12 @@ export function moveChord(name, by) {
 
 const median = (values) => values.sort((a, b) => a - b)[values.length >> 1];
 const LONGEST = 8; // seconds: no measure is longer
+const ALIKE = 0.25; // measures this near in length keep the same tempo
 
 /**
- * The measures marked: their starts and their usual length. Null until two of them follow
- * each other: sections alone are no measures.
+ * The measures marked: their starts and their usual length. Null until two of them in a row are
+ * about as long: a single one, or one near a section, says nothing of the song's tempo; nor do
+ * sections alone.
  * @param {Mark[]} marks
  * @returns {{ bars: number[], length: number } | null}
  */
@@ -148,7 +150,8 @@ export function measuresOf(marks) {
   if (!marks.some((m) => m.kind === "measure")) return null;
   const bars = marks.filter((m) => m.kind === "section" || m.kind === "measure").map((m) => m.t);
   const lengths = bars.slice(1).map((t, i) => t - bars[i]).filter((length) => length <= LONGEST);
-  return lengths.length ? { bars, length: median(lengths) } : null;
+  const length = median(lengths);
+  return lengths.filter((l) => Math.abs(l / length - 1) < ALIKE).length > 1 ? { bars, length } : null;
 }
 
 /**
